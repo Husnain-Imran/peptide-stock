@@ -53,12 +53,12 @@ _Last updated: 2026-11-24_
 ## Phase 1: Docker
 
 - [x] 1. Mental model + first containers
-- [ ] 2. Env vars, ports, volumes (MySQL in a container)
-- [ ] 3. First Dockerfile + `.dockerignore`
-- [ ] 4. Layer caching (copy manifests first, `pnpm install --frozen-lockfile`)
-- [ ] 5. Docker Compose (app + MySQL)
-- [ ] 6. Compose networking (`DB_HOST` = service name) + healthchecks + `depends_on`
-- [ ] 7. Multi-stage build, pinned Node version (try 24.9+, see unit-test item in Phase 2), non-root user (watch `bcrypt` native build)
+- [x] 2. Env vars, ports, volumes (MySQL in a container)
+- [x] 3. First Dockerfile + `.dockerignore`
+- [x] 4. Layer caching (copy manifests first, `pnpm install --frozen-lockfile`)
+- [x] 5. Docker Compose (app + MySQL)
+- [x] 6. Compose networking (`DB_HOST` = service name) + healthchecks + `depends_on`
+- [x] 7. Multi-stage build, pinned Node version (try 24.9+, see unit-test item in Phase 2), non-root user (watch `bcrypt` native build)
 - [ ] 8. Migrations in containers (separate step before app start; compiled data source, no ts-node)
 - [ ] 9. Debugging drills
 
