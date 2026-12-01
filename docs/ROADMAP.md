@@ -3,7 +3,7 @@
 Practice and portfolio backend (NestJS 11, TypeORM, MySQL, pnpm). Fake data only.
 Hours are estimates. Pace: about 20 h/week (1 h weekdays, 8 to 9 h weekend days).
 
-_Last updated: 2026-11-24_
+_Last updated: 2026-12-01_
 
 ## Done
 
@@ -59,8 +59,8 @@ _Last updated: 2026-11-24_
 - [x] 5. Docker Compose (app + MySQL)
 - [x] 6. Compose networking (`DB_HOST` = service name) + healthchecks + `depends_on`
 - [x] 7. Multi-stage build, pinned Node version (try 24.9+, see unit-test item in Phase 2), non-root user (watch `bcrypt` native build)
-- [ ] 8. Migrations in containers (separate step before app start; compiled data source, no ts-node)
-- [ ] 9. Debugging drills
+- [x] 8. Migrations in containers (separate step before app start; compiled data source, no ts-node)
+- [x] 9. Debugging drills
 
 Rules: no `.env` in the image, secrets only at run time.
 
@@ -83,6 +83,12 @@ Plan to be written together before starting. Points to cover:
 - Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF
 - Throttled routes (`/auth/signin`, `/auth/signup`) and their e2e tests
 - Don't delete the current auth first; migrate step by step
+
+Known bugs to fix here (found during Docker lessons):
+
+- [ ] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26)
+- [ ] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`)
+- [ ] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01)
 
 ## Phase 4: AWS
 
