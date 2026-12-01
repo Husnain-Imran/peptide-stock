@@ -69,6 +69,7 @@ Rules: no `.env` in the image, secrets only at run time.
 - [ ] **Fix unit tests:** 10 of 13 suites fail before running with `Must use import to load ES Module: @nestjs/config` (`@nestjs/config` v12 is ESM, Jest loads CommonJS; Node 22.21). Found 2026-11-24.
   - First try during Docker Lesson 7: a Node 24.9+ image may fix it (Jest can `require()` ESM there). Otherwise adjust Jest config (`transformIgnorePatterns` / transform).
   - Must be green before Better Auth (big refactor) and before CI/CD in Phase 4.
+  - 2026-12-01: Node 24.20 did **not** fix it (still 10 failed, 3 passed). Deferred to keep Phase 2 moving; do the Jest config fix **before starting Phase 3**.
 - [ ] Env validation: app refuses to start without `DB_*`, `JWT_SECRET`, `CORS_ORIGINS`
 - [ ] Global exception filter: consistent error shape, no stack traces
 - [ ] `GET /health`: no JWT guard, `@SkipThrottle()`
