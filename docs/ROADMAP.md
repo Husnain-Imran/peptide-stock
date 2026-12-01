@@ -3,7 +3,7 @@
 Practice and portfolio backend (NestJS 11, TypeORM, MySQL, pnpm). Fake data only.
 Hours are estimates. Pace: about 20 h/week (1 h weekdays, 8 to 9 h weekend days).
 
-_Last updated: 2026-11-24_
+_Last updated: 2026-12-01_
 
 ## Done
 
@@ -32,7 +32,7 @@ _Last updated: 2026-11-24_
 - **Cleanup first:** small, quick fixes and a proof that the compiled build (`node dist/main`) runs, since that's what Docker will run.
 - **Docker before Better Auth:** the Dockerfile and Compose setup don't depend on auth, and Docker gives a throwaway MySQL to test the auth migrations safely.
 - **Better Auth before AWS:** it will likely change the user id type (`created_by`, `performed_by` FKs) and move to cookies (CORS `credentials`, cookie flags, CSRF). Doing that on a deployed database is much harder, so deploy once with the final auth.
-- **Deploy before orders:** every later feature then also practices deploys, logs and debugging, and it gives a live project for Upwork.
+- **Deploy before orders:** every later feature then also practices deploys, logs and debugging, and it gives a live project to show on the KPI board.
 - **Reps → orders → commission:** commission rules can't be tested without real orders.
 
 ## Phase 0: Cleanup
@@ -53,14 +53,14 @@ _Last updated: 2026-11-24_
 ## Phase 1: Docker
 
 - [x] 1. Mental model + first containers
-- [ ] 2. Env vars, ports, volumes (MySQL in a container)
-- [ ] 3. First Dockerfile + `.dockerignore`
-- [ ] 4. Layer caching (copy manifests first, `pnpm install --frozen-lockfile`)
-- [ ] 5. Docker Compose (app + MySQL)
-- [ ] 6. Compose networking (`DB_HOST` = service name) + healthchecks + `depends_on`
-- [ ] 7. Multi-stage build, pinned Node version (try 24.9+, see unit-test item in Phase 2), non-root user (watch `bcrypt` native build)
-- [ ] 8. Migrations in containers (separate step before app start; compiled data source, no ts-node)
-- [ ] 9. Debugging drills
+- [x] 2. Env vars, ports, volumes (MySQL in a container)
+- [x] 3. First Dockerfile + `.dockerignore`
+- [x] 4. Layer caching (copy manifests first, `pnpm install --frozen-lockfile`)
+- [x] 5. Docker Compose (app + MySQL)
+- [x] 6. Compose networking (`DB_HOST` = service name) + healthchecks + `depends_on`
+- [x] 7. Multi-stage build, pinned Node version (try 24.9+, see unit-test item in Phase 2), non-root user (watch `bcrypt` native build)
+- [x] 8. Migrations in containers (separate step before app start; compiled data source, no ts-node)
+- [x] 9. Debugging drills
 
 Rules: no `.env` in the image, secrets only at run time.
 
@@ -83,6 +83,12 @@ Plan to be written together before starting. Points to cover:
 - Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF
 - Throttled routes (`/auth/signin`, `/auth/signup`) and their e2e tests
 - Don't delete the current auth first; migrate step by step
+
+Known bugs to fix here (found during Docker lessons):
+
+- [ ] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26)
+- [ ] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`)
+- [ ] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01)
 
 ## Phase 4: AWS
 
