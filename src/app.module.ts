@@ -16,11 +16,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { throttlerConfig } from './config/throttler.config';
 import { dataSourceConfig } from './database/data-source';
+import { envSchema } from './config/env.schema';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validationSchema: envSchema,
     }),
     ThrottlerModule.forRoot(throttlerConfig),
     UsersModule,
