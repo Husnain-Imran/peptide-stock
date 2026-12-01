@@ -23,6 +23,7 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
+      DB_USER: root
     command:
       [
         'node',
@@ -45,6 +46,8 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 3306
+      DB_USER: root
+      PORT: 9999
     depends_on:
       db:
         condition: service_healthy
