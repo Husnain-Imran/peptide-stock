@@ -18,6 +18,7 @@ import { throttlerConfig } from './config/throttler.config';
 import { dataSourceConfig } from './database/data-source';
 import { envSchema } from './config/env.schema';
 import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
     ProductTypesModule,
     CategoriesModule,
     InventoryModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [

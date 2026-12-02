@@ -21,15 +21,25 @@ export class AllExceptionFilter implements ExceptionFilter {
 
     let status: number = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
+    let details: unknown;
     // step 2 : decide status code + message
     if (exception instanceof HttpException) {
       // Case A: known Nest error (NotFound, Conflict, BadRequest, Unauthorized...)
       status = exception.getStatus();
       const body = exception.getResponse();
-      message =
-        typeof body === 'string'
-          ? body
-          : (body as { message: string | string[] }).message;
+
+      if (typeof body === 'string') {
+        message = body;
+      } else {
+        const bodyMessage = (body as { message?: string | string[] }).message;
+        if (bodyMessage) {
+          message = bodyMessage;
+        } else {
+          // e.g. Terminus health check: no message, keep the whole body
+          message = exception.message;
+          details = body;
+        }
+      }
     } else if (
       exception instanceof QueryFailedError &&
       (exception.driverError as { code?: string }).code === 'ER_DUP_ENTRY'
@@ -52,6 +62,7 @@ export class AllExceptionFilter implements ExceptionFilter {
       error: STATUS_CODES[status],
       path: request.url,
       message,
+      ...(details ? { details } : {}),
       timestamp: new Date().toISOString(),
     });
   }
