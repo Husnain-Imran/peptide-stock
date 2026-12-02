@@ -1,13 +1,23 @@
 import 'dotenv/config';
+import { envSchema } from 'src/config/env.schema';
 import { DataSource, DataSourceOptions } from 'typeorm';
 
+const env = envSchema
+  .pick({
+    DB_HOST: true,
+    DB_PORT: true,
+    DB_USER: true,
+    DB_PASSWORD: true,
+    DB_NAME: true,
+  })
+  .parse(process.env);
 export const dataSourceConfig: DataSourceOptions = {
   type: 'mysql',
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT),
-  username: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  username: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
   synchronize: false,
