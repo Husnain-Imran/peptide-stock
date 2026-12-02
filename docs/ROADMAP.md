@@ -3,7 +3,7 @@
 Practice and portfolio backend (NestJS 11, TypeORM, MySQL, pnpm). Fake data only.
 Hours are estimates. Pace: about 20 h/week (1 h weekdays, 8 to 9 h weekend days).
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-02_
 
 ## Done
 
@@ -19,8 +19,8 @@ _Last updated: 2026-12-01_
 |---|---|---|---|
 | 0 | Cleanup: small leftovers ✅ | ~1 h | Week 1 |
 | 1 | Docker (Lessons 2 to 9) | 12 to 15 h | Weeks 1 to 2 |
-| 2 | Hardening | 3 to 4 h | Week 2 |
-| 3 | Better Auth | plan TBD | Weeks 3 to 4 |
+| 2 | Hardening ✅ | 3 to 4 h | Week 2 |
+| 3 | Better Auth (tests first) | plan TBD | Weeks 3 to 4 |
 | 4 | AWS learning + first deploy | 40 to 70 h | Weeks 5 to 8 (first deploy ~late Dec) |
 | 5 | Sales rep foundation | 8 to 12 h | January |
 | 6 | Orders | 30 to 40 h | |
@@ -64,20 +64,28 @@ _Last updated: 2026-12-01_
 
 Rules: no `.env` in the image, secrets only at run time.
 
-## Phase 2: Hardening
+## Phase 2: Hardening ✅ (done 2026-12-02)
 
-- [ ] **Fix unit tests:** 10 of 13 suites fail before running with `Must use import to load ES Module: @nestjs/config` (`@nestjs/config` v12 is ESM, Jest loads CommonJS; Node 22.21). Found 2026-11-24.
-  - First try during Docker Lesson 7: a Node 24.9+ image may fix it (Jest can `require()` ESM there). Otherwise adjust Jest config (`transformIgnorePatterns` / transform).
-  - Must be green before Better Auth (big refactor) and before CI/CD in Phase 4.
-  - 2026-12-01: Node 24.20 did **not** fix it (still 10 failed, 3 passed). Deferred to keep Phase 2 moving; do the Jest config fix **before starting Phase 3**.
-- [ ] Env validation: app refuses to start without `DB_*`, `JWT_SECRET`, `CORS_ORIGINS`
-- [ ] Global exception filter: consistent error shape, no stack traces
-- [ ] `GET /health`: no JWT guard, `@SkipThrottle()`
-- [ ] `app.set('trust proxy', 1)` for running behind a load balancer
+- [x] Env validation: Zod schema in `src/config/env.schema.ts`, used by `ConfigModule` (`validationSchema`) and `data-source.ts` (`.pick()` for migrations)
+- [x] Global exception filter (`APP_FILTER`): one shape `{ statusCode, error, message, path, timestamp }`, `ER_DUP_ENTRY` → 409, 500s logged with stack, extra `details` when a body has no `message`
+- [x] `GET /health`: `@nestjs/terminus` DB ping, no JWT guard, `@SkipThrottle()`
+- [x] `app.set('trust proxy', 1)` for running behind a load balancer
+- ➡️ Unit tests moved to the start of Phase 3 (see below)
 
 ## Phase 3: Better Auth
 
-Plan to be written together before starting. Points to cover:
+Order:
+
+1. Write the plan together (points below)
+2. **Tests first, before touching auth code:**
+   - [ ] Fix Jest: 10 of 13 suites fail with `Must use import to load ES Module: @nestjs/config` (v12 is ESM, Jest loads CommonJS). Node 24.20 did **not** fix it (checked 2026-12-01); adjust Jest config (`transformIgnorePatterns` / transform).
+   - [ ] Delete the 13 placeholder specs (only `should be defined`, 0 real tests)
+   - [ ] E2E tests for **today's** auth: sign-up, sign-in (good + bad), protected route with/without token, create product (`created_by`)
+   - [ ] One unit test for `envSchema` (pure function)
+3. Refactor to Better Auth
+4. Re-run the tests, fix what broke; update the known-bug tests to expect `401` / `409`
+
+Points to cover in the plan:
 
 - Current auth: `JwtAuthGuard`, `RolesGuard`, `@Roles`, `@CurrentUser()`, `CurrentUserInterceptor`, numeric `user.id`
 - User id type change and its effect on `created_by` / `performed_by` FKs + migrations
@@ -94,6 +102,12 @@ Known bugs to fix here (found during Docker lessons):
 ## Phase 4: AWS
 
 Account safety (MFA, budget alert) first. Then IAM, VPC, ECR, RDS MySQL (private), ECS Fargate, ALB + ACM (HTTPS), Secrets Manager or SSM, CloudWatch, migrations as a pre-start deploy step, GitHub Actions with OIDC. Check current AWS pricing before creating resources.
+
+Notes from Phase 2:
+
+- [ ] Make `trust proxy` configurable (`TRUST_PROXY` env: `0` local, `1` behind ALB). `1` is only safe when the app is reachable **only** via the ALB (security group).
+- [ ] Hide DB `message` / `code` (internal IP:port) in the public `/health` response
+- [ ] Decide the ALB health check path: liveness (no DB) vs readiness (DB ping), to avoid restart loops when the DB is down
 
 ## Phases 5 to 8
 
