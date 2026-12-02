@@ -35,6 +35,7 @@ export const envSchema = z.object({
           try {
             const url = new URL(origin); // throws if not a valid URL
             return (
+              !origin.includes('*') && // wildcards never match a real browser origin
               (url.protocol === 'http:' || url.protocol === 'https:') &&
               url.origin === origin // rejects paths, query, trailing slash
             );
