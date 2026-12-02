@@ -34,6 +34,12 @@ export class AllExceptionFilter implements ExceptionFilter {
         const bodyMessage = (body as { message?: string | string[] }).message;
         if (bodyMessage) {
           message = bodyMessage;
+          // keep any extra keys (e.g. `errors` from image upload failures)
+          const extra = { ...(body as Record<string, unknown>) };
+          delete extra.message; // already in our shape
+          delete extra.error;
+          delete extra.statusCode;
+          if (Object.keys(extra).length > 0) details = extra;
         } else {
           // e.g. Terminus health check: no message, keep the whole body
           message = exception.message;

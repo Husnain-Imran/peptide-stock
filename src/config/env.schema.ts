@@ -30,10 +30,22 @@ export const envSchema = z.object({
     .min(1, { message: 'CORS_ORIGINS is required' })
     .refine(
       (value) =>
-        value
-          .split(',')
-          .every((origin) => /^https?:\/\/[^\s,*]+$/.test(origin.trim())),
-      { message: 'CORS_ORIGINS must be comma-separated http(s) URLs, no *' },
+        value.split(',').every((raw) => {
+          const origin = raw.trim();
+          try {
+            const url = new URL(origin); // throws if not a valid URL
+            return (
+              (url.protocol === 'http:' || url.protocol === 'https:') &&
+              url.origin === origin // rejects paths, query, trailing slash
+            );
+          } catch {
+            return false;
+          }
+        }),
+      {
+        message:
+          'CORS_ORIGINS must be comma-separated origins like https://app.com (no path, no trailing slash, no *)',
+      },
     ),
 });
 export type Env = z.infer<typeof envSchema>;
