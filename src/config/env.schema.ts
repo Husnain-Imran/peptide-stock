@@ -48,5 +48,13 @@ export const envSchema = z.object({
           'CORS_ORIGINS must be comma-separated origins like https://app.com (no path, no trailing slash, no *)',
       },
     ),
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(1, { message: 'BETTER_AUTH_SECRET is required' })
+    .min(32, { message: 'BETTER_AUTH_SECRET must be at least 32 characters' }),
+  BETTER_AUTH_URL: z
+    .string()
+    .min(1, { message: 'BETTER_AUTH_URL is required' })
+    .url({ message: 'BETTER_AUTH_URL must be a valid URL' }),
 });
 export type Env = z.infer<typeof envSchema>;
