@@ -1,0 +1,177 @@
+# Auth Plan (Phase 3: Better Auth)
+
+_Created: 2026-12-02_
+
+Scope: sign-in, seeding the first admin, invites, onboarding, suspend.
+Hierarchy and commission are **out of scope** (they belong to the reps module, Phase 5+).
+
+## 1. Roles
+
+| Role | Who | How they get an account |
+|---|---|---|
+| `admin` | Internal staff | First one: seed script. Others: invited by an admin |
+| `sales_rep` | Sales reps | Invited by an admin |
+
+- **Invite-only system.** No public sign-up.
+- Remove `/auth/signup` and `POST /users/signup` (the second also fixes the unhashed-password bug).
+- Drop the old `user` role from the bookstore SOW.
+
+| Action | admin | sales_rep |
+|---|---|---|
+| Invite admin / sales_rep | ✅ | ❌ (later, in reps module) |
+| Resend / revoke invite | ✅ | ❌ |
+| Suspend / unsuspend user | ✅ | ❌ |
+| Sign in | ✅ | ✅ |
+
+## 2. Seeding the first admin
+
+- One-off command: `pnpm seed:admin`, run as a deploy step like `migration:run`. **Not** in `bootstrap()`.
+- Reads `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` only while it runs; not needed by the app at runtime.
+- **Idempotent**: if the email already exists, do nothing and exit 0.
+- Seeds only **one** admin. Every other admin comes through the invite flow.
+- Sets onboarding state to `completed` (no onboarding steps).
+- Why not a bootstrap hook: runs on every start, and several containers (ECS tasks) can race.
+- Why not a key-protected sign-up API: a public endpoint that creates admins, protected by a long-lived secret.
+
+## 3. Invitation
+
+### Table: `invitation`
+
+| Column | Notes |
+|---|---|
+| `id` | PK |
+| `email` | Lowercased. Becomes the user's identity; cannot change later |
+| `role` | `admin` \| `sales_rep` |
+| `firstName`, `lastName` | Required |
+| `phone` | Optional |
+| `invitedBy` | FK → user. Raw data for the hierarchy module later |
+| `tokenHash` | SHA-256 of the token. The plain token is **never** stored |
+| `expiresAt` | Created + 72 h |
+| `acceptedAt` | Set once; single-use |
+| `acceptedUserId` | FK → user, nullable. The account this invite created (audit trail) |
+| `revokedAt` | Set on revoke or resend |
+| `createdAt` | |
+
+### Token rules
+
+- 32 random bytes (`crypto.randomBytes`), sent as base64url in the link.
+- Lookup by hash; compare in constant time.
+- Valid only if: not expired, not accepted, not revoked, and the inviter is still active.
+- **Resend** = revoke the old invite + create a new one (old link stops working).
+- Link delivery: returned in the API response **only when** `RETURN_INVITE_LINK=true` (never in prod). Email comes later.
+
+### Endpoints (admin only)
+
+- `POST /invitations`: create
+- `GET /invitations`: list (filter by status)
+- `POST /invitations/:id/resend`
+- `POST /invitations/:id/revoke`
+
+## 4. Onboarding
+
+Applies to **both roles** (`admin` and `sales_rep`) who join by invite. The seeded admin skips it: the seed script sets the state to `completed`.
+
+### States (on the user)
+
+```
+set_password → basic_info → completed
+```
+
+| Step | Endpoint | What happens |
+|---|---|---|
+| Check link | `GET /invitations/accept?token=` (public) | Returns email + pre-filled info, or a clear error |
+| 1. Set password | `POST /invitations/accept` (public) | Claims the invite atomically, creates user + account, signs the user in. State → `basic_info` (see below) |
+| 2. Basic info | `PATCH /onboarding/basic-info` (signed in) | Confirm/edit `firstName`, `lastName`, `phone`. Email is read-only. State → `completed` |
+
+### Accepting an invite safely (atomic claim)
+
+Better Auth uses its own DB connection, so it **can't** join a TypeORM transaction. Instead:
+
+1. **Claim** the invite in one statement (MySQL runs a single `UPDATE` atomically):
+   ```sql
+   UPDATE invitation SET acceptedAt = NOW()
+   WHERE tokenHash = ? AND acceptedAt IS NULL AND revokedAt IS NULL AND expiresAt > NOW();
+   ```
+   - 1 row changed → this request owns the invite, continue.
+   - 0 rows changed → look up why and return `409` / `410` (double-click, expired, revoked).
+2. **Create** user + account through Better Auth, then save `acceptedUserId` on the invite.
+3. **Undo on failure** (compensating action): if step 2 fails, set `acceptedAt` back to `NULL` so the link still works.
+4. Unique `user.email` is the last safety net.
+
+- Access is **automatic** after `completed` (no admin approval).
+- The backend decides the next step; the frontend only redirects based on `nextStep`.
+
+### Sign-in response
+
+| User state | Result |
+|---|---|
+| Suspended | `403` `ACCOUNT_SUSPENDED` |
+| Onboarding not finished | `200` + session + `nextStep: 'basic_info'` |
+| Completed | `200` + session |
+
+### `OnboardingGuard`
+
+- Global guard after auth.
+- If onboarding isn't completed, every route **except** onboarding routes, sign-out and `GET /me` returns `403 { code: 'ONBOARDING_INCOMPLETE', nextStep }`.
+
+## 5. Account status
+
+- `active` / `suspended` (use Better Auth admin plugin's `banned`).
+- Suspend → revoke **all** sessions at once.
+- Suspending the inviter also invalidates their pending invites (checked at accept time).
+- The last active admin cannot be suspended or demoted.
+
+## 6. Unhappy flows (each one needs a test)
+
+| Case | Expected |
+|---|---|
+| Invite email already has an account | `409` |
+| Invite email has a pending invite | `409` (use resend instead) |
+| Token expired | `410` `INVITE_EXPIRED` |
+| Token already used | `409` `INVITE_ALREADY_ACCEPTED` |
+| Token revoked (incl. after resend) | `410` `INVITE_REVOKED` |
+| Token unknown / tampered | `404` `INVITE_NOT_FOUND` |
+| Inviter suspended before accept | `410` `INVITE_REVOKED` |
+| Double-click on accept (two requests) | One user created; second gets `409` (unique email + transaction) |
+| Weak password | `400` (min length, Zod/DTO) |
+| Step 2 called before step 1 / after completed | `409` |
+| Non-onboarding route while onboarding | `403` `ONBOARDING_INCOMPLETE` |
+| Admin still onboarding tries to invite | `403` `ONBOARDING_INCOMPLETE` |
+| Suspended user signs in | `403` `ACCOUNT_SUSPENDED` |
+| Suspended user's old session used | `401` |
+| Wrong password / unknown email | `401`, **same message for both** |
+| Suspend the last admin | `409` |
+| Non-admin calls invite endpoints | `403` |
+| Too many sign-in / accept attempts | `429` (throttler) |
+
+## 7. Order of work
+
+1. Tests first (from roadmap): fix Jest ESM error, delete placeholder specs, e2e tests for **current** auth, `envSchema` unit test.
+2. Install Better Auth + admin plugin; migrations for its tables (generate SQL with the Better Auth CLI, paste into a TypeORM migration). Data is fake, so:
+   - drop the `book` table (legacy from the bookstore SOW)
+   - delete old user rows; set `created_by` / `performed_by` to `NULL`
+   - change those FK columns from `int` to `varchar(36)` (user id is now a string)
+3. Seed script.
+4. Invitation module + token rules.
+5. Accept invite (step 1) + basic info (step 2) + `OnboardingGuard`.
+6. Suspend + session revoke.
+7. Remove old JWT auth and the sign-up routes.
+8. Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check.
+
+Migrate step by step; don't delete the current auth until the new one passes the tests.
+
+## 8. Later (not in this phase)
+
+- Reps inviting reps (with commission lower than their own)
+- `parentId` / hierarchy tree and its queries
+- Commission % on invite (add with a migration in the reps module)
+- Sending real emails (invite, password reset)
+- Forgot / reset password
+- Audit log (who invited / suspended whom, and when)
+
+## 9. Open questions
+
+- Invite expiry: 72 h OK?
+- Password rules: just min length (e.g. 8 to 12), or more?
+- Can a suspended user be un-suspended, and do they keep their old onboarding state? (Suggested: yes and yes.)
+- Session length and "remember me"?
