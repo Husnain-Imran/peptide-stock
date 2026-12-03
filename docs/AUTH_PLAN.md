@@ -168,6 +168,7 @@ Migrate step by step; don't delete the current auth until the new one passes the
 - Sending real emails (invite, password reset)
 - Forgot / reset password
 - Audit log (who invited / suspended whom, and when)
+- `super_admin` role (seeded, can't be suspended; only it can manage admins). Decided 2026-12-03 to keep one equal `admin` role for now.
 
 ## 9. Open questions
 
