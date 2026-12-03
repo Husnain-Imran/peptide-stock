@@ -146,7 +146,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 
 ## 7. Order of work
 
-1. Tests first (from roadmap): fix Jest ESM error, delete placeholder specs, e2e tests for **current** auth, `envSchema` unit test.
+1. Write a manual check script (`.http` / `curl`) for the auth flows; run it after every step. Automated tests are a separate task (see roadmap).
 2. Install Better Auth + admin plugin; migrations for its tables (generate SQL with the Better Auth CLI, paste into a TypeORM migration). Data is fake, so:
    - drop the `book` table (legacy from the bookstore SOW)
    - delete old user rows; set `created_by` / `performed_by` to `NULL`
@@ -158,7 +158,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 7. Remove old JWT auth and the sign-up routes.
 8. Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check.
 
-Migrate step by step; don't delete the current auth until the new one passes the tests.
+Migrate step by step; don't delete the current auth until the new one passes the manual checks.
 
 ## 8. Later (not in this phase)
 

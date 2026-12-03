@@ -74,16 +74,13 @@ Rules: no `.env` in the image, secrets only at run time.
 
 ## Phase 3: Better Auth
 
+Detailed plan: [AUTH_PLAN.md](AUTH_PLAN.md) (branch `husnain/better-auth`).
+
 Order:
 
-1. Write the plan together (points below)
-2. **Tests first, before touching auth code:**
-   - [ ] Fix Jest: 10 of 13 suites fail with `Must use import to load ES Module: @nestjs/config` (v12 is ESM, Jest loads CommonJS). Node 24.20 did **not** fix it (checked 2026-12-01); adjust Jest config (`transformIgnorePatterns` / transform).
-   - [ ] Delete the 13 placeholder specs (only `should be defined`, 0 real tests)
-   - [ ] E2E tests for **today's** auth: sign-up, sign-in (good + bad), protected route with/without token, create product (`created_by`)
-   - [ ] One unit test for `envSchema` (pure function)
+1. [x] Write the plan together (points below)
+2. Manual check script (`.http` / `curl`) for the auth flows, run after every step. Automated tests moved to a separate task (see below).
 3. Refactor to Better Auth
-4. Re-run the tests, fix what broke; update the known-bug tests to expect `401` / `409`
 
 Points to cover in the plan:
 
@@ -98,6 +95,25 @@ Known bugs to fix here (found during Docker lessons):
 - [ ] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26)
 - [ ] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`)
 - [ ] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01)
+
+## Separate task: Test setup
+
+Moved out of Phase 3 on 2026-12-03 so auth isn't blocked.
+
+Findings (2026-12-03):
+
+- The v12 `@nestjs/*` packages (`config`, `jwt`, `typeorm`) are **ESM-only**; Jest runs CommonJS → 10 of 13 suites fail with `Must use import to load ES Module`.
+- `transformIgnorePatterns` (pnpm-aware: `/node_modules/(?!(\\.pnpm/)?@nestjs)`) + ts-jest `allowJs` fixes `config` and `jwt`.
+- `@nestjs/typeorm` still fails: `dist/common/typeorm-compat.js` uses `import.meta.url`, which ts-jest can't turn into CommonJS.
+- **Recommended fix: switch to Vitest** (native ESM; `unplugin-swc` + `@swc/core` for decorator metadata). Better Auth is ESM-only too, so this avoids the same problem again.
+
+Tasks:
+
+- [ ] Set up Vitest (`vitest.config.ts`, test scripts), remove Jest config
+- [ ] Delete the 13 placeholder specs (only `should be defined`, 0 real tests)
+- [ ] E2E tests for auth: turn the manual check script from Phase 3 into tests
+- [ ] One unit test for `envSchema` (pure function)
+- [ ] Port the existing throttler e2e tests
 
 ## Phase 4: AWS
 
