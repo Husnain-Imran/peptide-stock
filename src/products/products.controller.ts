@@ -51,7 +51,7 @@ export class ProductsController {
     }),
     ParseDataFieldInterceptor,
   )
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Post()
   create(
     @UploadedFiles() files: Express.Multer.File[],
@@ -62,13 +62,13 @@ export class ProductsController {
     return this.productsService.create(createProductDto, user, files);
   }
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get()
   findAll(@Query() productDto: SearchProductDto) {
     return this.productsService.findAll(productDto);
   }
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.productsService.findOne(id);
@@ -92,7 +92,7 @@ export class ProductsController {
     }),
     ParseDataFieldInterceptor,
   )
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -105,7 +105,7 @@ export class ProductsController {
 
   @Delete(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   remove(@Param('id') id: string) {
     return this.productsService.remove(id);
   }

@@ -4,6 +4,7 @@ import { createPool } from 'mysql2/promise';
 import { envSchema } from 'src/config/env.schema';
 import { admin } from 'better-auth/plugins/admin';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
+import { Role } from 'src/users/enums/Role.enum';
 
 const env = envSchema
   .pick({
@@ -78,11 +79,11 @@ export const auth = betterAuth({
   },
   plugins: [
     admin({
-      defaultRole: 'sales_rep',
-      adminRoles: ['admin'],
+      defaultRole: Role.SALES_REP,
+      adminRoles: [Role.ADMIN],
       roles: {
-        admin: adminAc,
-        sales_rep: userAc,
+        [Role.ADMIN]: adminAc,
+        [Role.SALES_REP]: userAc,
       },
     }),
   ],

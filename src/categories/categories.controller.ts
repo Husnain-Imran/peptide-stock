@@ -23,28 +23,28 @@ export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Post()
   create(@Body() createCategoryDto: CreateCategoryDto) {
     return this.categoriesService.create(createCategoryDto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get()
   findAll(@Query() searchCategoryDto: SearchCategoryDto) {
     return this.categoriesService.findAll(searchCategoryDto);
   }
 
   // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles(Role.Admin)
+  // @Roles(Role.ADMIN)
   // @Get(':id')
   // findOne(@Param('id') id: string) {
   //   return this.categoriesService.findOne(+id);
   // }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -54,7 +54,7 @@ export class CategoriesController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.categoriesService.remove(id);

@@ -25,7 +25,7 @@ export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Patch('adjust-stock/:productId')
   adjustStock(
     @Param('productId', ParseUUIDPipe) productId: string,
@@ -36,7 +36,7 @@ export class InventoryController {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Patch('adjust-threshold/:productId')
   adjustThreshold(
     @Param('productId', ParseUUIDPipe) productId: string,
@@ -48,14 +48,14 @@ export class InventoryController {
     );
   }
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get('history')
   getAllHistory(@Query() dto: GetHistoryDto) {
     return this.inventoryService.getHistory(dto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get('history/:productId')
   getProductHistory(
     @Param('productId', ParseUUIDPipe) productId: string,

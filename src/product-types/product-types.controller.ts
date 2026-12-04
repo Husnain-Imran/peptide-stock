@@ -23,27 +23,27 @@ export class ProductTypesController {
   constructor(private readonly productTypesService: ProductTypesService) {}
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Post()
   create(@Body() createProductTypeDto: CreateProductTypeDto) {
     return this.productTypesService.create(createProductTypeDto);
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Get()
   findAll(@Query() searchProductDto: searchProductTypeDto) {
     return this.productTypesService.findAll(searchProductDto);
   }
 
   // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles(Role.Admin)
+  // @Roles(Role.ADMIN)
   // @Get(':id')
   // findOne(@Param('id') id: string) {
   //   return this.productTypesService.findOne(+id);
   // }
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -52,7 +52,7 @@ export class ProductTypesController {
     return this.productTypesService.update(id, updateProductTypeDto);
   }
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.Admin)
+  @Roles(Role.ADMIN)
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.productTypesService.remove(id);

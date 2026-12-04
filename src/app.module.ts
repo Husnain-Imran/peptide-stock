@@ -7,7 +7,6 @@ import { AuthModule } from './auth/auth.module';
 import { SerializeInterceptor } from './interceptor/serializeInterceptor';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { CurrentUserInterceptor } from './interceptor/current-user.interceptor';
-import { BooksModule } from './books/books.module';
 import { ProductsModule } from './products/products.module';
 import { ProductTypesModule } from './product-types/product-types.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -30,7 +29,6 @@ import { HealthModule } from './health/health.module';
     UsersModule,
     AuthModule,
     TypeOrmModule.forRoot(dataSourceConfig),
-    BooksModule,
     ProductsModule,
     ProductTypesModule,
     CategoriesModule,

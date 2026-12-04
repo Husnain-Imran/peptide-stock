@@ -1,5 +1,5 @@
 import { Exclude } from 'class-transformer';
-import { Book } from 'src/books/entity/book.entity';
+
 import { Product } from 'src/products/entities/product.entity';
 import {
   Column,
@@ -27,9 +27,6 @@ export class User {
 
   @Column()
   role!: string;
-
-  @OneToMany(() => Book, (book) => book.addedBy)
-  books!: Book[];
 
   @CreateDateColumn()
   createdAt!: Date;
