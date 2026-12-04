@@ -15,16 +15,6 @@ export const envSchema = z.object({
     .min(1, { message: 'PORT is required' })
     .int()
     .positive(),
-  SALT_ROUNDS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .min(12, { message: 'SALT_ROUNDS must be at least 12' })
-    .max(14, { message: 'SALT_ROUNDS must be at most 14' }),
-  JWT_SECRET: z
-    .string()
-    .min(1, { message: 'JWT_SECRET is required' })
-    .min(32, { message: 'JWT_SECRET must be at least 32 characters' }),
   CORS_ORIGINS: z
     .string()
     .min(1, { message: 'CORS_ORIGINS is required' })
