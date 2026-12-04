@@ -1,6 +1,5 @@
 import { Product } from 'src/products/entities/product.entity';
 import { Column, Entity, OneToMany, PrimaryColumn } from 'typeorm';
-import { OnboardingStatus } from '../enums/OnboardingStatus.enum';
 import { Role } from '../enums/Role.enum';
 
 /**
@@ -34,8 +33,8 @@ export class User {
   @Column({ type: 'text', nullable: true })
   phone!: string | null;
 
-  @Column({ type: 'enum', enum: OnboardingStatus })
-  onboardingStatus!: OnboardingStatus;
+  @Column({ type: 'enum', enum: ['basic_info', 'completed'] })
+  onboardingStatus!: 'basic_info' | 'completed';
 
   @Column({ type: 'timestamp', precision: 3 })
   createdAt!: Date;
