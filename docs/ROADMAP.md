@@ -125,6 +125,11 @@ Notes from Phase 2:
 - [ ] Hide DB `message` / `code` (internal IP:port) in the public `/health` response
 - [ ] Decide the ALB health check path: liveness (no DB) vs readiness (DB ping), to avoid restart loops when the DB is down
 
+Notes from Phase 3 (Better Auth rate limiting, `src/auth/better-auth.ts`):
+
+- [ ] Rate-limit **storage**: the default `memory` store is per process, so with 2+ ECS tasks each counts separately (attacker gets N× attempts) and a restart resets counts. Use `rateLimit.storage: 'database'` (needs a `rateLimit` table migration) or Redis (`secondary-storage`).
+- [ ] Rate-limit **client IP**: Better Auth reads the IP from `x-forwarded-for`. Set `advanced.ipAddress.trustedProxies` for the ALB so the real client IP is used and client-sent fake headers are ignored. Without a trusted IP it falls back to **one shared counter per path** (log: "falling back to a single shared per-path bucket"), so one attacker could lock everyone out of sign-in.
+
 ## Phases 5 to 8
 
 - **Sales reps:** waiting on the SOW. Open questions: admin + rep at once, hierarchy depth, % or fixed commission, who sets rates, when commission is payable, what reps can see, how returns reverse commission.
