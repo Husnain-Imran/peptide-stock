@@ -21,6 +21,14 @@ const env = envSchema
   .parse(process.env);
 
 export const auth = betterAuth({
+  rateLimit: {
+    enabled: true, // default is production-only; we want it everywhere (and testable locally)
+    window: 60, // general rule: 100 requests per 60s per IP
+    max: 100,
+    customRules: {
+      '/sign-in/email': { window: 60, max: 5 }, // brute-force protection: 5 attempts per minute
+    },
+  },
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   basePath: '/api/auth',
