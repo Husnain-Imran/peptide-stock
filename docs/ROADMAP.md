@@ -20,7 +20,7 @@ _Last updated: 2026-12-02_
 | 0 | Cleanup: small leftovers ✅ | ~1 h | Week 1 |
 | 1 | Docker (Lessons 2 to 9) | 12 to 15 h | Weeks 1 to 2 |
 | 2 | Hardening ✅ | 3 to 4 h | Week 2 |
-| 3 | Better Auth (tests first) | plan TBD | Weeks 3 to 4 |
+| 3 | Better Auth (manual checks; automated tests are a separate task) | ~10 to 14 h left | Weeks 3 to 4 |
 | 4 | AWS learning + first deploy | 40 to 70 h | Weeks 5 to 8 (first deploy ~late Dec) |
 | 5 | Sales rep foundation | 8 to 12 h | January |
 | 6 | Orders | 30 to 40 h | |

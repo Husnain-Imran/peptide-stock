@@ -74,13 +74,15 @@ Applies to **both roles** (`admin` and `sales_rep`) who join by invite. The seed
 ### States (on the user)
 
 ```
-set_password → basic_info → completed
+basic_info → completed
 ```
+
+No `set_password` state: the user row only exists once the password is set (accepting the invite creates it). "Has set a password" = `invitation.acceptedAt` / `acceptedUserId` (one source of truth).
 
 | Step | Endpoint | What happens |
 |---|---|---|
 | Check link | `GET /invitations/accept?token=` (public) | Returns email + pre-filled info, or a clear error |
-| 1. Set password | `POST /invitations/accept` (public) | Claims the invite atomically, creates user + account, signs the user in. State → `basic_info` (see below) |
+| 1. Set password | `POST /invitations/accept` (public) | Claims the invite atomically, creates user + account, signs the user in. User starts at `basic_info` (column default, see below). DTO needs `@MinLength(8)`: the admin plugin's `createUser` doesn't check `minPasswordLength` |
 | 2. Basic info | `PATCH /onboarding/basic-info` (signed in) | Confirm/edit `firstName`, `lastName`, `phone`. Email is read-only. State → `completed` |
 
 ### Accepting an invite safely (atomic claim)
