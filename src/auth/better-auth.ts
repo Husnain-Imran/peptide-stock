@@ -4,6 +4,7 @@ import { createPool } from 'mysql2/promise';
 import { envSchema } from 'src/config/env.schema';
 import { admin } from 'better-auth/plugins/admin';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
+import { OnboardingStatus } from 'src/users/enums/OnboardingStatus.enum';
 import { Role } from 'src/users/enums/Role.enum';
 
 const env = envSchema
@@ -70,9 +71,9 @@ export const auth = betterAuth({
       lastName: { type: 'string', required: true },
       phone: { type: 'string', required: false },
       onboardingStatus: {
-        type: ['basic_info', 'completed'],
+        type: Object.values(OnboardingStatus),
         required: true,
-        defaultValue: 'basic_info',
+        defaultValue: OnboardingStatus.BASIC_INFO,
         input: false,
       },
     },
