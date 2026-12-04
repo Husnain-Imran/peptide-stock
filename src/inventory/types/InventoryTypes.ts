@@ -8,6 +8,6 @@ export type ApplyStockChangeType = {
   changeType: StockChangeType;
   quantity: number;
   source: StockSource;
-  performedBy?: User | null;
+  performedBy?: Pick<User, 'id'> | null;
   note?: string | null;
 };

@@ -6,7 +6,6 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { SerializeInterceptor } from './interceptor/serializeInterceptor';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { CurrentUserInterceptor } from './interceptor/current-user.interceptor';
 import { ProductsModule } from './products/products.module';
 import { ProductTypesModule } from './product-types/product-types.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -46,7 +45,6 @@ import { HealthModule } from './health/health.module';
       provide: APP_INTERCEPTOR,
       useClass: SerializeInterceptor,
     },
-    { provide: APP_INTERCEPTOR, useClass: CurrentUserInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionFilter },
   ],
 })

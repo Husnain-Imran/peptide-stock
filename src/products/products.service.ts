@@ -9,7 +9,6 @@ import {
 } from '@nestjs/common';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { User } from 'src/users/entities/user.entity';
 import { CreateDiscountDto } from './dto/create.disocunt.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ProductType } from 'src/product-types/entities/product-type.entity';
@@ -130,7 +129,7 @@ export class ProductsService {
 
   async create(
     createProductDto: CreateProductDto,
-    user: User,
+    userId: string,
     files: Express.Multer.File[] = [],
   ) {
     // Phase 1 : checks
@@ -224,7 +223,7 @@ export class ProductsService {
           ceilingPrice,
           floorPrice,
           sortOrder: position,
-          createdBy: user,
+          createdBy: { id: userId },
           lowStockThreshold: productData.inventoryEnabled
             ? lowStockThreshold
             : null,
@@ -241,7 +240,7 @@ export class ProductsService {
             changeType: StockChangeType.INCREASE,
             quantity: initialStockQuantity,
             source: StockSource.ADMIN_MANUAL,
-            performedBy: user,
+            performedBy: { id: userId },
             note: 'Initial stock',
           });
         }

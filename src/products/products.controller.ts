@@ -16,10 +16,8 @@ import {
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
-import { JwtAuthGuard } from 'src/auth/guard/JwtAuthGuard';
 import { Roles } from 'src/users/decorators/role.decorator';
 import { Role } from 'src/users/enums/Role.enum';
-import { User } from 'src/users/entities/user.entity';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   MAX_IMAGE_SIZE_BYTES,
@@ -29,11 +27,13 @@ import {
 import { ParseDataFieldInterceptor } from './interceptor/parse-data-field.interceptor';
 import { SearchProductDto } from './dto/search-product.dto';
 import { RolesGuard } from 'src/users/guards/roles.guard';
+import { SessionGuard } from 'src/auth/guard/session.guard';
+import type { AuthUser } from 'src/auth/types/auth.types';
 
 @Controller('products')
 export class ProductsController {
   constructor(private readonly productsService: ProductsService) {}
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SessionGuard, RolesGuard)
   @UseInterceptors(
     FilesInterceptor('images', MAX_IMAGE_PER_PRODUCT, {
       limits: { fileSize: MAX_IMAGE_SIZE_BYTES },
@@ -56,25 +56,25 @@ export class ProductsController {
   create(
     @UploadedFiles() files: Express.Multer.File[],
     @Body() createProductDto: CreateProductDto,
-    @CurrentUser() user: User,
+    @CurrentUser() user: AuthUser,
   ) {
     console.log('files', files);
-    return this.productsService.create(createProductDto, user, files);
+    return this.productsService.create(createProductDto, user.id, files);
   }
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Get()
   findAll(@Query() productDto: SearchProductDto) {
     return this.productsService.findAll(productDto);
   }
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.productsService.findOne(id);
   }
 
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SessionGuard, RolesGuard)
   @UseInterceptors(
     FilesInterceptor('images', MAX_IMAGE_PER_PRODUCT, {
       limits: { fileSize: MAX_IMAGE_SIZE_BYTES },
@@ -98,13 +98,12 @@ export class ProductsController {
     @Param('id') id: string,
     @Body() updateProductDto: UpdateProductDto,
     @UploadedFiles() files: Express.Multer.File[],
-    @CurrentUser() user: User,
   ) {
     return this.productsService.update(id, updateProductDto, files);
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   remove(@Param('id') id: string) {
     return this.productsService.remove(id);
