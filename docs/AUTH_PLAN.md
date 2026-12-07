@@ -155,6 +155,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
    - change those FK columns from `int` to `varchar(36)` (user id is now a string)
 3. Seed script.
 4. Invitation module + token rules.
+   - **Before writing `expiresAt` (4c): store all times in UTC.** Found 2026-12-07: the app writes local time (Mac UTC+5, e.g. `session.createdAt` 12:35 for a 07:35 GMT sign-in) while MySQL defaults (`CURRENT_TIMESTAMP`, `NOW()`) use UTC (`category.created_at` 09:51). The invite claim compares `expires_at > NOW()`, so invites would live 5 h too long. Fix: `timezone: 'Z'` on the TypeORM data source (app + migrations) and on the Better Auth `createPool`; then check existing rows (fake data, can be re-seeded).
 5. Accept invite (step 1) + basic info (step 2) + `OnboardingGuard`.
 6. Suspend + session revoke.
 7. Remove old JWT auth and the sign-up routes.
