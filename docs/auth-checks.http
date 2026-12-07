@@ -1,0 +1,30 @@
+@baseUrl = http://localhost:9999
+
+### 1. Sign in as the seeded admin (password read from .env, never committed)
+# @name signIn
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 2. Who am I? → 200 (cookie from step 1 is sent automatically)
+GET {{baseUrl}}/users/check
+
+### 3. Admin-only route → 201
+POST {{baseUrl}}/categories
+Content-Type: application/json
+
+{ "name": "Auth check category" }
+
+### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}
+
+### 5. After sign-out → 401
+GET {{baseUrl}}/users/check
