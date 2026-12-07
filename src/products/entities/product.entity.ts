@@ -101,7 +101,10 @@ export class Product {
   discounts!: Discount[];
 
   @ManyToOne(() => User, { nullable: true })
-  @JoinColumn({ name: 'created_by' })
+  @JoinColumn({
+    name: 'created_by',
+    foreignKeyConstraintName: 'fk_product_created_by',
+  })
   createdBy?: User;
   @OneToMany(() => InventoryLedger, (Ledger) => Ledger.product)
   inventoryLedger!: InventoryLedger[];
