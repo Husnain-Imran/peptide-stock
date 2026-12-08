@@ -4,6 +4,7 @@
 # @name signIn
 POST {{baseUrl}}/api/auth/sign-in/email
 Content-Type: application/json
+Origin: http://localhost:5173
 
 {
   "email": "{{$dotenv SEED_ADMIN_EMAIL}}",

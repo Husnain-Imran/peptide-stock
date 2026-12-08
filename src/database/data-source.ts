@@ -18,6 +18,7 @@ export const dataSourceConfig: DataSourceOptions = {
   username: env.DB_USER,
   password: env.DB_PASSWORD,
   database: env.DB_NAME,
+  timezone: 'Z',
   entities: [__dirname + '/../**/*.entity{.ts,.js}'],
   migrations: [__dirname + '/migrations/*{.ts,.js}'],
   synchronize: false,
