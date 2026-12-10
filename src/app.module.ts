@@ -17,6 +17,7 @@ import { dataSourceConfig } from './database/data-source';
 import { envSchema } from './config/env.schema';
 import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
 import { HealthModule } from './health/health.module';
+import { InvitationsModule } from './invitations/invitations.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { HealthModule } from './health/health.module';
     CategoriesModule,
     InventoryModule,
     HealthModule,
+    InvitationsModule,
   ],
   controllers: [AppController],
   providers: [
