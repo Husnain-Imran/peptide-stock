@@ -1,12 +1,22 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, MoreThan, Repository } from 'typeorm';
+import {
+  FindOptionsWhere,
+  ILike,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  Not,
+  Repository,
+} from 'typeorm';
 import { UsersService } from 'src/users/users.service';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
+import { ListInvitationsDto } from './dto/list-invitations.dto';
 import { Invitation } from './entities/invitation.entity';
 import { generateInviteToken } from './invitation-token';
 import { getInvitationStatus } from './helpers/invitation-status.helper';
+import { InvitationStatus } from './enums/InvitationStatus.enum';
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
 
@@ -81,6 +91,90 @@ export class InvitationsService {
         ? this.buildInviteLink(token)
         : undefined,
     );
+  }
+
+  // Admin list: paginated, optional filters by role, status and search text.
+  async findAll(query: ListInvitationsDto) {
+    const { page, limit, role, status, search } = query;
+
+    // Empty filter = "all invites". We add to it step by step (AND).
+    const filters: FindOptionsWhere<Invitation> = {};
+
+    // ?role=sales_rep → only that role
+    if (role) {
+      filters.role = role;
+    }
+
+    // ?status=pending → copy statusWhere's conditions into filters
+    if (status) {
+      Object.assign(filters, this.statusWhere(status, new Date()));
+    }
+
+    // ?search=ali → email OR first name OR last name contains "ali".
+    // An array of where objects means OR; each copy keeps the filters above.
+    let where: FindOptionsWhere<Invitation> | FindOptionsWhere<Invitation>[] =
+      filters;
+
+    if (search) {
+      const contains = ILike(`%${search}%`);
+      where = [
+        { ...filters, email: contains },
+        { ...filters, firstName: contains },
+        { ...filters, lastName: contains },
+      ];
+    }
+
+    const [items, total] = await this.invitationRepo.findAndCount({
+      where,
+      order: { createdAt: 'DESC' }, // newest first
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return {
+      // toResponse: never return tokenHash
+      items: items.map((invitation) => this.toResponse(invitation)),
+      total,
+      page,
+      limit,
+      totalPage: Math.ceil(total / limit),
+    };
+  }
+
+  // Turns a status into "which rows match" for the database.
+  // Same order as getInvitationStatus(): accepted → revoked → expired → pending.
+  private statusWhere(
+    status: InvitationStatus,
+    now: Date,
+  ): FindOptionsWhere<Invitation> {
+    // 1. Used: acceptedAt has a value
+    if (status === InvitationStatus.ACCEPTED) {
+      return { acceptedAt: Not(IsNull()) };
+    }
+
+    // 2. Not used, but cancelled
+    if (status === InvitationStatus.REVOKED) {
+      return {
+        acceptedAt: IsNull(),
+        revokedAt: Not(IsNull()),
+      };
+    }
+
+    // 3. Not used, not cancelled, and time is up
+    if (status === InvitationStatus.EXPIRED) {
+      return {
+        acceptedAt: IsNull(),
+        revokedAt: IsNull(),
+        expiresAt: LessThanOrEqual(now),
+      };
+    }
+
+    // 4. Pending: not used, not cancelled, still has time
+    return {
+      acceptedAt: IsNull(),
+      revokedAt: IsNull(),
+      expiresAt: MoreThan(now),
+    };
   }
 
   // Link to the frontend page that reads ?token= and shows "set your password".

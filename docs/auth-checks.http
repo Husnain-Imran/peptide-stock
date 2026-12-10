@@ -52,6 +52,24 @@ Content-Type: application/json
 
 { "email": "not-an-email", "role": "boss", "firstName": "   ", "lastName": "B" }
 
+### 3e. List all invites → 200, newest first, no tokenHash in items
+GET {{baseUrl}}/invitations
+
+### 3f. Filter by role → only sales_rep invites
+GET {{baseUrl}}/invitations?role=sales_rep
+
+### 3g. Filter by role with no matches → 200, items: [], total: 0
+GET {{baseUrl}}/invitations?role=admin
+
+### 3h. Role + status + search combined → only rep.two
+GET {{baseUrl}}/invitations?role=sales_rep&status=pending&search=two
+
+### 3i. Pagination → 1 item per page, totalPage = total
+GET {{baseUrl}}/invitations?limit=1&page=2
+
+### 3j. Bad filters → 400 (unknown role, unknown status, limit over 10)
+GET {{baseUrl}}/invitations?role=boss&status=done&limit=50
+
 ### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
 POST {{baseUrl}}/api/auth/sign-out
 Content-Type: application/json
