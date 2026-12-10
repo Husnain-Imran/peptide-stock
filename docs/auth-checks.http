@@ -27,7 +27,7 @@ POST {{baseUrl}}/invitations
 Content-Type: application/json
 
 {
-  "email": "  Rep.One@Example.com ",
+  "email": "  Rep.two@Example.com ",
   "role": "sales_rep",
   "firstName": "Rep",
   "lastName": "One",

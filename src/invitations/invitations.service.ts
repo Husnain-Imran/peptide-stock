@@ -6,6 +6,7 @@ import { UsersService } from 'src/users/users.service';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { Invitation } from './entities/invitation.entity';
 import { generateInviteToken } from './invitation-token';
+import { getInvitationStatus } from './helpers/invitation-status.helper';
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
 
@@ -17,7 +18,24 @@ export class InvitationsService {
     private readonly usersService: UsersService,
     private readonly configService: ConfigService,
   ) {}
-
+  // The ONE place that decides what an invite looks like in API responses.
+  // Never includes tokenHash.
+  private toResponse(invitation: Invitation, inviteLink?: string) {
+    return {
+      id: invitation.id,
+      email: invitation.email,
+      role: invitation.role,
+      firstName: invitation.firstName,
+      lastName: invitation.lastName,
+      phone: invitation.phone,
+      status: getInvitationStatus(invitation),
+      expiresAt: invitation.expiresAt,
+      acceptedAt: invitation.acceptedAt,
+      revokedAt: invitation.revokedAt,
+      createdAt: invitation.createdAt,
+      ...(inviteLink && { inviteLink }),
+    };
+  }
   async create(dto: CreateInvitationDto, inviterId: string) {
     // 1. The email must not belong to an existing account
     if (await this.usersService.findByEmail(dto.email)) {
@@ -56,20 +74,13 @@ export class InvitationsService {
       }),
     );
 
-    // 5. Response: never include tokenHash; the link only in dev
-    return {
-      id: invitation.id,
-      email: invitation.email,
-      role: invitation.role,
-      firstName: invitation.firstName,
-      lastName: invitation.lastName,
-      phone: invitation.phone,
-      expiresAt: invitation.expiresAt,
-      createdAt: invitation.createdAt,
-      ...(this.configService.get<boolean>('RETURN_INVITE_LINK') && {
-        inviteLink: this.buildInviteLink(token),
-      }),
-    };
+    // 5. Response: never tokenHash; the link only in dev
+    return this.toResponse(
+      invitation,
+      this.configService.get<boolean>('RETURN_INVITE_LINK')
+        ? this.buildInviteLink(token)
+        : undefined,
+    );
   }
 
   // Link to the frontend page that reads ?token= and shows "set your password".
