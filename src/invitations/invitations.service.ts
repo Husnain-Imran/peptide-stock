@@ -171,6 +171,63 @@ export class InvitationsService {
     return this.toResponse(invitation);
   }
 
+  // Admin re-sends a pending or expired invite: close the old one, create a fresh one.
+  // Both writes in ONE transaction: all or nothing.
+  async resend(id: string, inviterId: string) {
+    const { invitation, token } = await this.invitationRepo.manager.transaction(
+      async (manager) => {
+        const repo = manager.getRepository(Invitation); // must use THIS repo inside
+
+        // 1. Close the old invite (pending or expired): check + write in one step
+        const result = await repo.update(
+          { id, acceptedAt: IsNull(), revokedAt: IsNull() },
+          { revokedAt: new Date() },
+        );
+        if (result.affected === 0) {
+          const existing = await repo.findOne({ where: { id } });
+          if (!existing) {
+            throw new NotFoundException('Invitation not found');
+          }
+          throw new ConflictException(
+            `Invitation is already ${getInvitationStatus(existing)}; create a new invite instead`,
+          );
+        }
+
+        const old = await repo.findOneByOrFail({ id });
+
+        // 2. They may have become a user since → throw = rollback of step 1
+        if (await this.usersService.findByEmail(old.email)) {
+          throw new ConflictException('A user with this email already exists');
+        }
+
+        // 3. Fresh token, fresh 72 h, same person
+        const { token, tokenHash } = generateInviteToken();
+        const invitation = await repo.save(
+          repo.create({
+            email: old.email,
+            role: old.role,
+            firstName: old.firstName,
+            lastName: old.lastName,
+            phone: old.phone,
+            invitedById: inviterId, // who resent it
+            tokenHash,
+            expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+          }),
+        );
+
+        return { invitation, token };
+      },
+    );
+
+    // 4. Same response as create (link only in dev)
+    return this.toResponse(
+      invitation,
+      this.configService.get<boolean>('RETURN_INVITE_LINK')
+        ? this.buildInviteLink(token)
+        : undefined,
+    );
+  }
+
   // Turns a status into "which rows match" for the database.
   // Same order as getInvitationStatus(): accepted → revoked → expired → pending.
   private statusWhere(

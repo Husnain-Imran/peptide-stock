@@ -86,6 +86,25 @@ POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/revoke
 ### 3o. Not a UUID → 400 (ParseUUIDPipe, service never runs)
 POST {{baseUrl}}/invitations/hello/revoke
 
+### 3p. Find rep.two's pending invite (saves it as "pending2")
+# @name pending2
+GET {{baseUrl}}/invitations?search=rep.two&status=pending
+
+### 3q. Resend rep.two → 201, new id, new inviteLink (DB write: old one becomes revoked)
+POST {{baseUrl}}/invitations/{{pending2.response.body.items[0].id}}/resend
+
+### 3r. Resend the OLD id again → 409 "already revoked; create a new invite instead"
+POST {{baseUrl}}/invitations/{{pending2.response.body.items[0].id}}/resend
+
+### 3s. Resend rep.one (revoked in 3l) → 409 (run 3k first so "list" is saved)
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/resend
+
+### 3t. Unknown UUID → 404
+POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/resend
+
+### 3u. History: rep.two now has 2 rows (1 revoked, 1 pending)
+GET {{baseUrl}}/invitations?search=rep.two
+
 ### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
 POST {{baseUrl}}/api/auth/sign-out
 Content-Type: application/json

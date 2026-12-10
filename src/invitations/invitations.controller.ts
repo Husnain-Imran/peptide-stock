@@ -48,4 +48,15 @@ export class InvitationsController {
   revoke(@Param('id', ParseUUIDPipe) id: string) {
     return this.invitationsService.revoke(id);
   }
+
+  // Admin re-sends a pending/expired invite → 201 (a NEW invite is created)
+  @UseGuards(SessionGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @Post(':id/resend')
+  resend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.invitationsService.resend(id, user.id);
+  }
 }
