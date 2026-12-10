@@ -46,5 +46,12 @@ export const envSchema = z.object({
     .string()
     .min(1, { message: 'BETTER_AUTH_URL is required' })
     .url({ message: 'BETTER_AUTH_URL must be a valid URL' }),
+  // Frontend address, used to build invite links (e.g. http://localhost:5173)
+  APP_URL: z.url({
+    message: 'APP_URL must be a valid URL (the frontend address)',
+  }),
+  // Return the invite link in the API response (dev only, until email exists).
+  // stringbool, not coerce.boolean: coerce turns "false" into true.
+  RETURN_INVITE_LINK: z.stringbool().default(false),
 });
 export type Env = z.infer<typeof envSchema>;

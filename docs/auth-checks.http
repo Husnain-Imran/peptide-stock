@@ -20,6 +20,38 @@ Content-Type: application/json
 
 { "name": "Auth check category" }
 
+### 3a. Create an invite → 201 + inviteLink (RETURN_INVITE_LINK=true)
+# Email is trimmed + lowercased by the DTO → rep.one@example.com. No tokenHash in the response.
+# Writes a row; running it again gives 409 (pending invite exists).
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{
+  "email": "  Rep.One@Example.com ",
+  "role": "sales_rep",
+  "firstName": "Rep",
+  "lastName": "One",
+  "phone": "+92 300 1234567"
+}
+
+### 3b. Same email again (different spelling) → 409 (pending invite exists)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.one@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "One" }
+
+### 3c. Email of an existing user → 409 (already a user)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "{{$dotenv SEED_ADMIN_EMAIL}}", "role": "admin", "firstName": "A", "lastName": "B" }
+
+### 3d. Bad body → 400 (invalid email, unknown role, empty name)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "not-an-email", "role": "boss", "firstName": "   ", "lastName": "B" }
+
 ### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
 POST {{baseUrl}}/api/auth/sign-out
 Content-Type: application/json
