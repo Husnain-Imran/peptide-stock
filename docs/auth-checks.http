@@ -70,6 +70,22 @@ GET {{baseUrl}}/invitations?limit=1&page=2
 ### 3j. Bad filters → 400 (unknown role, unknown status, limit over 10)
 GET {{baseUrl}}/invitations?role=boss&status=done&limit=50
 
+### 3k. Find rep.one's invite (saves the response as "list" for 3l/3m)
+# @name list
+GET {{baseUrl}}/invitations?search=rep.one
+
+### 3l. Revoke rep.one → 200, status "revoked" (DB write: only works once)
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/revoke
+
+### 3m. Revoke the same invite again → 409 "Invitation is already revoked"
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/revoke
+
+### 3n. Valid UUID that doesn't exist → 404
+POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/revoke
+
+### 3o. Not a UUID → 400 (ParseUUIDPipe, service never runs)
+POST {{baseUrl}}/invitations/hello/revoke
+
 ### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
 POST {{baseUrl}}/api/auth/sign-out
 Content-Type: application/json

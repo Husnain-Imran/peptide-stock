@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { SessionGuard } from 'src/auth/guard/session.guard';
 import type { AuthUser } from 'src/auth/types/auth.types';
 import { CurrentUser } from 'src/users/decorators/current-user.decorator';
@@ -6,10 +17,8 @@ import { Roles } from 'src/users/decorators/role.decorator';
 import { Role } from 'src/users/enums/Role.enum';
 import { RolesGuard } from 'src/users/guards/roles.guard';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
-import { InvitationsService } from './invitations.service';
-
 import { ListInvitationsDto } from './dto/list-invitations.dto';
-import { Query } from '@nestjs/common';
+import { InvitationsService } from './invitations.service';
 
 @Controller('invitations')
 export class InvitationsController {
@@ -22,11 +31,21 @@ export class InvitationsController {
   create(@Body() dto: CreateInvitationDto, @CurrentUser() user: AuthUser) {
     return this.invitationsService.create(dto, user.id);
   }
+
   // Admin lists invites: ?page=&limit=&role=&status=&search=
   @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Get()
   findAll(@Query() query: ListInvitationsDto) {
     return this.invitationsService.findAll(query);
+  }
+
+  // Admin cancels a pending invite (200, not 201: nothing is created)
+  @UseGuards(SessionGuard, RolesGuard)
+  @Roles(Role.ADMIN)
+  @Post(':id/revoke')
+  @HttpCode(HttpStatus.OK)
+  revoke(@Param('id', ParseUUIDPipe) id: string) {
+    return this.invitationsService.revoke(id);
   }
 }

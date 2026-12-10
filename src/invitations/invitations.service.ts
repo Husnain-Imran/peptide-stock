@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -139,6 +143,32 @@ export class InvitationsService {
       limit,
       totalPage: Math.ceil(total / limit),
     };
+  }
+
+  async revoke(id: string) {
+    const result = await this.invitationRepo.update(
+      {
+        id,
+        acceptedAt: IsNull(),
+        revokedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+      },
+      { revokedAt: new Date() },
+    );
+    // Nothing changed → find out why, to give a clear error
+    if (result.affected === 0) {
+      const invitation = await this.invitationRepo.findOne({ where: { id } });
+      if (!invitation) {
+        throw new NotFoundException('Invitation not found');
+      }
+      throw new ConflictException(
+        `Invitation is already ${getInvitationStatus(invitation)}`,
+      );
+    }
+
+    // 3. Changed → return the updated invite
+    const invitation = await this.invitationRepo.findOneByOrFail({ id });
+    return this.toResponse(invitation);
   }
 
   // Turns a status into "which rows match" for the database.
