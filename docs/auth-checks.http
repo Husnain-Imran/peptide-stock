@@ -105,6 +105,27 @@ POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/resend
 ### 3u. History: rep.two now has 2 rows (1 revoked, 1 pending)
 GET {{baseUrl}}/invitations?search=rep.two
 
+### 3v. Create an invite for the accept tests (5a) → 201
+# Copy the part after ?token= from inviteLink into @inviteToken below.
+# Writes a row; running it again gives 409 (pending invite exists).
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.three@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Three" }
+
+###
+# Paste the token from 3v here (43 characters):
+@inviteToken = PASTE_TOKEN_HERE
+
+### 3w. Check the link (PUBLIC, no cookie needed) → 200 Rep Three
+GET {{baseUrl}}/invitations/check?token={{inviteToken}}
+
+### 3x. Garbage token → 400 "token is not valid"
+GET {{baseUrl}}/invitations/check?token=abc
+
+### 3y. Valid shape but not ours → 404 INVITE_NOT_FOUND
+GET {{baseUrl}}/invitations/check?token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
 ### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
 POST {{baseUrl}}/api/auth/sign-out
 Content-Type: application/json

@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  GoneException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,7 +19,7 @@ import { UsersService } from 'src/users/users.service';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ListInvitationsDto } from './dto/list-invitations.dto';
 import { Invitation } from './entities/invitation.entity';
-import { generateInviteToken } from './invitation-token';
+import { generateInviteToken, hashInviteToken } from './invitation-token';
 import { getInvitationStatus } from './helpers/invitation-status.helper';
 import { InvitationStatus } from './enums/InvitationStatus.enum';
 
@@ -226,6 +227,57 @@ export class InvitationsService {
         ? this.buildInviteLink(token)
         : undefined,
     );
+  }
+
+  // PUBLIC: the accept page calls this first to show "Hi Rep, set your password".
+  // Returns only what that page needs (no id, phone, inviter).
+  async check(token: string) {
+    const invitation = await this.findUsableByToken(token);
+    return {
+      email: invitation.email,
+      firstName: invitation.firstName,
+      lastName: invitation.lastName,
+      role: invitation.role,
+      expiresAt: invitation.expiresAt,
+    };
+  }
+
+  // Finds the invite behind a link, or throws the right error if it can't be used.
+  // Used by check() now and by accept() in 5a-2.
+  private async findUsableByToken(token: string): Promise<Invitation> {
+    const invitation = await this.invitationRepo.findOne({
+      where: { tokenHash: hashInviteToken(token) }, // same hash as when we created it
+    });
+
+    if (!invitation) {
+      throw new NotFoundException({
+        message: 'This invite link is not valid',
+        code: 'INVITE_NOT_FOUND',
+      });
+    }
+
+    const status = getInvitationStatus(invitation);
+
+    if (status === InvitationStatus.ACCEPTED) {
+      throw new ConflictException({
+        message: 'This invite has already been used. Please sign in.',
+        code: 'INVITE_ALREADY_ACCEPTED',
+      });
+    }
+    if (status === InvitationStatus.REVOKED) {
+      throw new GoneException({
+        message: 'This invite was cancelled',
+        code: 'INVITE_REVOKED',
+      });
+    }
+    if (status === InvitationStatus.EXPIRED) {
+      throw new GoneException({
+        message: 'This invite has expired. Ask your admin to resend it.',
+        code: 'INVITE_EXPIRED',
+      });
+    }
+
+    return invitation; // pending ✅
   }
 
   // Turns a status into "which rows match" for the database.

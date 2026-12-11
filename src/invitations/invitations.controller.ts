@@ -16,6 +16,7 @@ import { CurrentUser } from 'src/users/decorators/current-user.decorator';
 import { Roles } from 'src/users/decorators/role.decorator';
 import { Role } from 'src/users/enums/Role.enum';
 import { RolesGuard } from 'src/users/guards/roles.guard';
+import { CheckInvitationDto } from './dto/check-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ListInvitationsDto } from './dto/list-invitations.dto';
 import { InvitationsService } from './invitations.service';
@@ -38,6 +39,12 @@ export class InvitationsController {
   @Get()
   findAll(@Query() query: ListInvitationsDto) {
     return this.invitationsService.findAll(query);
+  }
+
+  // PUBLIC (no guards): the person has no account yet; the token is the proof.
+  @Get('check')
+  check(@Query() query: CheckInvitationDto) {
+    return this.invitationsService.check(query.token);
   }
 
   // Admin cancels a pending invite (200, not 201: nothing is created)
