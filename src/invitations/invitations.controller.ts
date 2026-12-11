@@ -8,14 +8,17 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { SessionGuard } from 'src/auth/guard/session.guard';
 import type { AuthUser } from 'src/auth/types/auth.types';
 import { CurrentUser } from 'src/users/decorators/current-user.decorator';
 import { Roles } from 'src/users/decorators/role.decorator';
 import { Role } from 'src/users/enums/Role.enum';
 import { RolesGuard } from 'src/users/guards/roles.guard';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CheckInvitationDto } from './dto/check-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ListInvitationsDto } from './dto/list-invitations.dto';
@@ -45,6 +48,20 @@ export class InvitationsController {
   @Get('check')
   check(@Query() query: CheckInvitationDto) {
     return this.invitationsService.check(query.token);
+  }
+
+  // PUBLIC: set a password → account created → signed in (201).
+  // Forwards Better Auth's Set-Cookie so the browser gets the session cookie.
+  @Post('accept')
+  async accept(
+    @Body() dto: AcceptInvitationDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { body, setCookie } = await this.invitationsService.accept(dto);
+    if (setCookie.length > 0) {
+      res.setHeader('Set-Cookie', setCookie);
+    }
+    return body;
   }
 
   // Admin cancels a pending invite (200, not 201: nothing is created)

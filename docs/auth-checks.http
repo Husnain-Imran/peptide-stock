@@ -27,7 +27,7 @@ POST {{baseUrl}}/invitations
 Content-Type: application/json
 
 {
-  "email": "  Rep.two@Example.com ",
+  "email": "  Rep.yolo@Example.com ",
   "role": "sales_rep",
   "firstName": "Rep",
   "lastName": "One",
@@ -115,7 +115,7 @@ Content-Type: application/json
 
 ###
 # Paste the token from 3v here (43 characters):
-@inviteToken = PASTE_TOKEN_HERE
+@inviteToken =ax9Z7d3EMXL0xS3DJOR06abUu8DVo8EYixO9_KBQ-0Q
 
 ### 3w. Check the link (PUBLIC, no cookie needed) → 200 Rep Three
 GET {{baseUrl}}/invitations/check?token={{inviteToken}}
@@ -135,3 +135,32 @@ Origin: http://localhost:5173
 
 ### 5. After sign-out → 401
 GET {{baseUrl}}/users/check
+
+# ─── 6. Accept flow (PUBLIC) ────────────────────────────────────────────────
+# Runs after sign-out: 6b sets rep.three's cookie, which replaces the admin's.
+# Needs @inviteToken (from 3v) pasted above.
+
+### 6a. Accept with a short password → 400 (our DTO; Better Auth wouldn't catch it)
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "short" }
+
+### 6b. Accept rep.three → 201 { signedIn: true, nextStep: "basic_info" } + Set-Cookie
+# Creates a real user. Only works once per invite.
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "RepThree-pass-1" }
+
+### 6c. Who am I now? → rep.three (cookie from 6b)
+GET {{baseUrl}}/users/check
+
+### 6d. Accept the same link again → 409 INVITE_ALREADY_ACCEPTED
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "RepThree-pass-1" }
+
+### 6e. rep.three tries an admin route → 403 (RolesGuard)
+GET {{baseUrl}}/invitations

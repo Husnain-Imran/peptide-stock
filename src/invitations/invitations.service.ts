@@ -15,7 +15,10 @@ import {
   Not,
   Repository,
 } from 'typeorm';
+import { auth } from 'src/auth/better-auth';
+import { OnboardingStatus } from 'src/users/enums/OnboardingStatus.enum';
 import { UsersService } from 'src/users/users.service';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { ListInvitationsDto } from './dto/list-invitations.dto';
 import { Invitation } from './entities/invitation.entity';
@@ -239,6 +242,94 @@ export class InvitationsService {
       lastName: invitation.lastName,
       role: invitation.role,
       expiresAt: invitation.expiresAt,
+    };
+  }
+
+  // PUBLIC: the invited person sets a password → account created → signed in.
+  // Returns the response body + the Set-Cookie values for the controller to forward.
+  async accept(dto: AcceptInvitationDto) {
+    const tokenHash = hashInviteToken(dto.token);
+
+    // 0. Is the link usable at all? → 404 / 409 INVITE_ALREADY_ACCEPTED / 410
+    const preview = await this.findUsableByToken(dto.token);
+
+    // 0b. Clean 409 if the email became a user some other way (Better Auth would give a 500)
+    if (await this.usersService.findByEmail(preview.email)) {
+      throw new ConflictException(
+        'A user with this email already exists. Please sign in.',
+      );
+    }
+
+    // 1. CLAIM: check + write in ONE query. Only one request can win.
+    const claim = await this.invitationRepo.update(
+      {
+        tokenHash,
+        acceptedAt: IsNull(),
+        revokedAt: IsNull(),
+        expiresAt: MoreThan(new Date()),
+      },
+      { acceptedAt: new Date() },
+    );
+    if (claim.affected === 0) {
+      await this.findUsableByToken(dto.token); // throws 404 / 409 / 410
+      throw new ConflictException('This invite can no longer be used'); // safety net
+    }
+
+    const invitation = await this.invitationRepo.findOneByOrFail({ tokenHash });
+
+    // 2. Create the account through Better Auth (it hashes the password)
+    let userId: string;
+    try {
+      const { user } = await auth.api.createUser({
+        body: {
+          email: invitation.email,
+          password: dto.password,
+          name: `${invitation.firstName} ${invitation.lastName}`,
+          role: invitation.role, // from the invite, never from the request
+          data: {
+            firstName: invitation.firstName,
+            lastName: invitation.lastName,
+            phone: invitation.phone,
+            onboardingStatus: OnboardingStatus.BASIC_INFO,
+          },
+        },
+      });
+      userId = user.id;
+    } catch (error) {
+      // 3. UNDO the claim so the link still works, then pass the error on
+      await this.invitationRepo.update(
+        { id: invitation.id },
+        { acceptedAt: null },
+      );
+      throw error;
+    }
+
+    // 4. Link the invite to the new user
+    await this.invitationRepo.update(
+      { id: invitation.id },
+      { acceptedUserId: userId },
+    );
+
+    // 5. Sign them in. returnHeaders: true → we get Better Auth's Set-Cookie back.
+    //    If this fails, the account still exists: NO undo, they can sign in by hand.
+    let setCookie: string[] = [];
+    try {
+      const { headers } = await auth.api.signInEmail({
+        body: { email: invitation.email, password: dto.password },
+        returnHeaders: true,
+      });
+      setCookie = headers.getSetCookie();
+    } catch {
+      // keep going: the account was created, only the auto sign-in failed
+    }
+
+    return {
+      body: {
+        email: invitation.email,
+        signedIn: setCookie.length > 0,
+        nextStep: OnboardingStatus.BASIC_INFO, // frontend goes to the basic-info page
+      },
+      setCookie,
     };
   }
 
