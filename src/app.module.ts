@@ -18,6 +18,7 @@ import { envSchema } from './config/env.schema';
 import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
 import { HealthModule } from './health/health.module';
 import { InvitationsModule } from './invitations/invitations.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { InvitationsModule } from './invitations/invitations.module';
     InventoryModule,
     HealthModule,
     InvitationsModule,
+    OnboardingModule,
   ],
   controllers: [AppController],
   providers: [

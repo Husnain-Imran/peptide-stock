@@ -164,3 +164,35 @@ Content-Type: application/json
 
 ### 6e. rep.three tries an admin route → 403 (RolesGuard)
 GET {{baseUrl}}/invitations
+
+
+# ─── 7. Onboarding step 2: basic info (signed in as the invited user) ───
+
+### 7a. Sign in as rep.three (password set in 6b)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 7b. Bad body → 400 (empty first name)
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "   ", "lastName": "Three" }
+
+### 7c. Basic info → 200, onboardingStatus "completed", nextStep null
+# "role" and "email" are stripped by whitelist: rep.three stays a sales_rep.
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Rep", "lastName": "Three", "phone": "+92 300 7654321", "role": "admin", "email": "hacker@x.com" }
+
+### 7d. Same again → 409 "Basic info is already completed"
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Rep", "lastName": "Three" }
+
+### 7e. Who am I now? → onboardingStatus "completed", role still sales_rep
+GET {{baseUrl}}/users/check
