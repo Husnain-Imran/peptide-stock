@@ -88,7 +88,7 @@ POST {{baseUrl}}/invitations/hello/revoke
 
 ### 3p. Find rep.two's pending invite (saves it as "pending2")
 # @name pending2
-GET {{baseUrl}}/invitations?search=rep.two&status=pending
+GET {{baseUrl}}/invitations?search=rep.three&status=pending
 
 ### 3q. Resend rep.two → 201, new id, new inviteLink (DB write: old one becomes revoked)
 POST {{baseUrl}}/invitations/{{pending2.response.body.items[0].id}}/resend
@@ -115,7 +115,7 @@ Content-Type: application/json
 
 ###
 # Paste the token from 3v here (43 characters):
-@inviteToken =ax9Z7d3EMXL0xS3DJOR06abUu8DVo8EYixO9_KBQ-0Q
+@inviteToken =GOIfwz5273hOrhezG9b7TPCDARutuvrZF3jSSELvGIA
 
 ### 3w. Check the link (PUBLIC, no cookie needed) → 200 Rep Three
 GET {{baseUrl}}/invitations/check?token={{inviteToken}}

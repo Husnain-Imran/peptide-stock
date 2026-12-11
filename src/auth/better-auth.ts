@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { createPool } from 'mysql2/promise';
 import { envSchema } from 'src/config/env.schema';
 import { admin } from 'better-auth/plugins/admin';
@@ -84,6 +85,30 @@ export const auth = betterAuth({
         required: true,
         defaultValue: OnboardingStatus.BASIC_INFO,
         input: false,
+      },
+    },
+  },
+  // Safety lock (the guard in front of the vault): accounts are ONLY created by our
+  // server code (seed script + invite accept), which calls auth.api.createUser as a
+  // plain function call, so there is no HTTP request attached.
+  // Anything that reaches Better Auth straight from a browser (sign-up re-enabled by
+  // mistake, a future "Sign in with Google"…) carries ctx.request and is refused here,
+  // right before the INSERT, whichever route it came through.
+  databaseHooks: {
+    user: {
+      create: {
+        // Better Auth's type requires a Promise, so this stays async even with no await.
+        // eslint-disable-next-line @typescript-eslint/require-await
+        before: async (_user, ctx) => {
+          // ctx.request = the browser's HTTP request (the "visitor badge").
+          // ctx itself can be undefined outside any endpoint: that's server code too.
+          if (ctx?.request) {
+            throw new APIError('FORBIDDEN', {
+              message: 'Accounts can only be created by invitation',
+            });
+          }
+          // Returning nothing = "carry on, create the user".
+        },
       },
     },
   },
