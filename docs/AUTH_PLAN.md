@@ -108,8 +108,10 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 | User state | Result |
 |---|---|
 | Suspended | `403` `BANNED_USER` (Better Auth admin plugin code; message set via `bannedUserMessage`) |
-| Onboarding not finished | `200` + session + `nextStep: 'basic_info'` |
+| Onboarding not finished | `200` + session (Better Auth's own response, no `nextStep`) |
 | Completed | `200` + session |
+
+After sign-in the frontend calls **`GET /me`** to get `onboardingStatus` and `nextStep` (`null` when completed). `GET /me` is allowed during onboarding.
 
 ### Onboarding lock (inside `SessionGuard`)
 
@@ -130,10 +132,13 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 - Session cookie (Better Auth): `HttpOnly`, `SameSite=Lax`, 7 days. `Secure` is added automatically when `BETTER_AUTH_URL` is `https://` (must stay off on `http://localhost`).
 - CORS: exact origins from `CORS_ORIGINS` (never `*`) + `credentials: true`. The frontend must call with `credentials: 'include'` (axios: `withCredentials: true`).
 - CSRF: no extra token. `SameSite=Lax` stops the browser sending the cookie on cross-site POST/PATCH/DELETE; Better Auth checks `Origin` on its own routes.
+- Better Auth's `/update-user` is **closed** (`disabledPaths`): it skips our DTO rules (empty/huge names, junk phone, `name` out of sync). Found in 8b (2026-12-14). Profile edits go through our routes only. `role` / `banned` / `onboardingStatus` were already refused by Better Auth (`input: false`).
 - Rule: `GET` routes never change data (`Lax` still sends the cookie on top-level `GET` links).
 - If the frontend moves to a different **site** (not just another subdomain, e.g. `*.vercel.app` + `api.peptidestock.com`), revisit: that needs `SameSite=None; Secure` and a real CSRF check.
 
 ## 6. Unhappy flows (each one needs a test)
+
+All cases tested end to end on 2026-12-14 (lesson 8b), plus extra probes (role injection on accept, closed Better Auth routes, `update-user`).
 
 | Case | Expected |
 |---|---|
@@ -152,26 +157,26 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 | Suspended user signs in | `403` `BANNED_USER` |
 | Suspended user's old session used | `401` |
 | Wrong password / unknown email | `401`, **same message for both** |
-| Suspend the last admin | `409` |
+| Suspend the last admin | `400` `CANNOT_SUSPEND_SELF`: the caller is an active admin and can't suspend themselves, so at least one admin always remains (two admins suspending each other at the same instant is the only gap) |
 | Non-admin calls invite endpoints | `403` |
 | Too many sign-in / accept attempts | `429` (throttler) |
 
 ## 7. Order of work
 
-1. Write a manual check script (`.http` / `curl`) for the auth flows; run it after every step. Automated tests are a separate task (see roadmap).
-2. Install Better Auth + admin plugin; migrations for its tables (generate SQL with the Better Auth CLI, paste into a TypeORM migration). Data is fake, so:
+1. [x] Write a manual check script (`.http` / `curl`) for the auth flows; run it after every step. Automated tests are a separate task (see roadmap).
+2. [x] Install Better Auth + admin plugin; migrations for its tables (generate SQL with the Better Auth CLI, paste into a TypeORM migration). Data is fake, so:
    - drop the `book` table (legacy from the bookstore SOW)
    - delete old user rows; set `created_by` / `performed_by` to `NULL`
    - change those FK columns from `int` to `varchar(36)` (user id is now a string)
-3. Seed script.
-4. Invitation module + token rules.
+3. [x] Seed script.
+4. [x] Invitation module + token rules.
    - **Before writing `expiresAt` (4c): store all times in UTC.** Found 2026-12-07: the app writes local time (Mac UTC+5, e.g. `session.createdAt` 12:35 for a 07:35 GMT sign-in) while MySQL defaults (`CURRENT_TIMESTAMP`, `NOW()`) use UTC (`category.created_at` 09:51). The invite claim compares `expires_at > NOW()`, so invites would live 5 h too long. Fix: `timezone: 'Z'` on the TypeORM data source (app + migrations) and on the Better Auth `createPool`; then check existing rows (fake data, can be re-seeded).
-5. Accept invite (step 1) + basic info (step 2) + `OnboardingGuard`.
-6. Suspend + session revoke.
-7. Remove old JWT auth and the sign-up routes.
-8. Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check.
+5. [x] Accept invite (step 1) + basic info (step 2) + onboarding lock (in `SessionGuard`).
+6. [x] Suspend + session revoke.
+7. [x] Remove old JWT auth and the sign-up routes.
+8. [x] Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check.
 
-Migrate step by step; don't delete the current auth until the new one passes the manual checks.
+All steps done (2026-12-14). Migrate step by step; don't delete the current auth until the new one passes the manual checks.
 
 ## 8. Later (not in this phase)
 
@@ -180,12 +185,15 @@ Migrate step by step; don't delete the current auth until the new one passes the
 - Commission % on invite (add with a migration in the reps module)
 - Sending real emails (invite, password reset)
 - Forgot / reset password
+- `PATCH /me`: let users edit their profile after onboarding (DTO like `BasicInfoDto`, keeps `name` in sync). Needed because Better Auth's `/update-user` is closed.
 - Audit log (who invited / suspended whom, and when)
 - `super_admin` role (seeded, can't be suspended; only it can manage admins). Decided 2026-12-03 to keep one equal `admin` role for now.
 
-## 9. Open questions
+## 9. Open questions → current behavior
 
-- Invite expiry: 72 h OK?
-- Password rules: just min length (e.g. 8 to 12), or more?
-- Can a suspended user be un-suspended, and do they keep their old onboarding state? (Suggested: yes and yes.)
-- Session length and "remember me"?
+What we built (2026-12-14). Change later if the business needs something else.
+
+- Invite expiry: **72 h**. Admin can resend a pending or expired invite.
+- Password rules: **8 to 128 characters**, nothing else (DTO on accept; Better Auth `minPasswordLength: 8`).
+- Un-suspend: **yes** (`POST /users/:id/unsuspend`), and the user **keeps** their onboarding state (tested).
+- Session length: **7 days** (Better Auth default), no "remember me".

@@ -20,7 +20,7 @@ _Last updated: 2026-12-02_
 | 0 | Cleanup: small leftovers ✅ | ~1 h | Week 1 |
 | 1 | Docker (Lessons 2 to 9) | 12 to 15 h | Weeks 1 to 2 |
 | 2 | Hardening ✅ | 3 to 4 h | Week 2 |
-| 3 | Better Auth (manual checks; automated tests are a separate task) | ~10 to 14 h left | Weeks 3 to 4 |
+| 3 | Better Auth (manual checks; automated tests are a separate task) ✅ done, in PR | | Weeks 3 to 4 |
 | 4 | AWS learning + first deploy | 40 to 70 h | Weeks 5 to 8 (first deploy ~late Dec) |
 | 5 | Sales rep foundation | 8 to 12 h | January |
 | 6 | Orders | 30 to 40 h | |
@@ -79,8 +79,8 @@ Detailed plan: [AUTH_PLAN.md](AUTH_PLAN.md) (branch `husnain/better-auth`).
 Order:
 
 1. [x] Write the plan together (points below)
-2. Manual check script (`.http` / `curl`) for the auth flows, run after every step. Automated tests moved to a separate task (see below).
-3. Refactor to Better Auth
+2. [x] Manual check script (`.http` / `curl`) for the auth flows, run after every step. Automated tests moved to a separate task (see below).
+3. [x] Refactor to Better Auth (all steps in AUTH_PLAN §7 done; unhappy flows tested 2026-12-14)
 
 Points to cover in the plan:
 
@@ -92,9 +92,9 @@ Points to cover in the plan:
 
 Known bugs to fix here (found during Docker lessons):
 
-- [ ] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26)
-- [ ] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`)
-- [ ] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01)
+- [x] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26). Fixed: route removed with the old auth
+- [x] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`). Fixed: route removed (no sign-up; invite only)
+- [x] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01). Fixed: Better Auth sign-in returns `401`
 
 ## Separate task: Test setup
 
@@ -129,6 +129,7 @@ Notes from Phase 3 (Better Auth rate limiting, `src/auth/better-auth.ts`):
 
 - [ ] Rate-limit **storage**: the default `memory` store is per process, so with 2+ ECS tasks each counts separately (attacker gets N× attempts) and a restart resets counts. Use `rateLimit.storage: 'database'` (needs a `rateLimit` table migration) or Redis (`secondary-storage`).
 - [ ] Rate-limit **client IP**: Better Auth reads the IP from `x-forwarded-for`. Set `advanced.ipAddress.trustedProxies` for the ALB so the real client IP is used and client-sent fake headers are ignored. Without a trusted IP it falls back to **one shared counter per path** (log: "falling back to a single shared per-path bucket"), so one attacker could lock everyone out of sign-in.
+- [ ] Same for the **Nest throttler** (`@nestjs/throttler`, used for the stricter `POST /invitations/accept` limit and the global 100/min): its default store is also in-memory per process. With 2+ ECS tasks use a shared store (e.g. Redis storage for the throttler).
 
 ## Phases 5 to 8
 
