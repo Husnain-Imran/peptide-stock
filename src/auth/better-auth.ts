@@ -116,6 +116,10 @@ export const auth = betterAuth({
     admin({
       defaultRole: Role.SALES_REP,
       adminRoles: [Role.ADMIN],
+      // Shown when a suspended (banned) user tries to sign in → 403 BANNED_USER.
+      // Default says "banned"; we use our product word "suspended".
+      bannedUserMessage:
+        'Your account is suspended. Please contact an administrator.',
       roles: {
         [Role.ADMIN]: adminAc,
         [Role.SALES_REP]: userAc,

@@ -107,7 +107,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 
 | User state | Result |
 |---|---|
-| Suspended | `403` `ACCOUNT_SUSPENDED` |
+| Suspended | `403` `BANNED_USER` (Better Auth admin plugin code; message set via `bannedUserMessage`) |
 | Onboarding not finished | `200` + session + `nextStep: 'basic_info'` |
 | Completed | `200` + session |
 
@@ -141,7 +141,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 | Step 2 called before step 1 / after completed | `409` |
 | Non-onboarding route while onboarding | `403` `ONBOARDING_INCOMPLETE` |
 | Admin still onboarding tries to invite | `403` `ONBOARDING_INCOMPLETE` |
-| Suspended user signs in | `403` `ACCOUNT_SUSPENDED` |
+| Suspended user signs in | `403` `BANNED_USER` |
 | Suspended user's old session used | `401` |
 | Wrong password / unknown email | `401`, **same message for both** |
 | Suspend the last admin | `409` |

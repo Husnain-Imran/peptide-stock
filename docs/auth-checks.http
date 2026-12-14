@@ -220,3 +220,68 @@ Content-Type: application/json
 Origin: http://localhost:5173
 
 {}
+
+
+# ─── 9. Suspend / unsuspend (admin) ───
+# REST Client keeps ONE cookie per host, so each sign-in replaces the previous one.
+# (rep.three's OLD cookie → 401 after suspend was checked with curl: sessions are deleted.)
+
+### 9a. Sign in as rep.three → 200
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 9b. Save rep.three's id (as "rep3")
+# @name rep3
+GET {{baseUrl}}/me
+
+### 9c. rep.three tries to suspend → 403 (RolesGuard: not an admin)
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9d. Sign in as admin → 200 (replaces rep.three's cookie)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 9e. Save the admin's id (as "adminMe")
+# @name adminMe
+GET {{baseUrl}}/me
+
+### 9f. Suspend rep.three → 200 { suspended: true } (all their sessions deleted)
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9g. Suspend again → 409 USER_ALREADY_SUSPENDED
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9h. Suspend myself → 400 CANNOT_SUSPEND_SELF (also keeps at least one admin)
+POST {{baseUrl}}/users/{{adminMe.response.body.id}}/suspend
+
+### 9i. Unknown user → 404 USER_NOT_FOUND
+POST {{baseUrl}}/users/nope123/suspend
+
+### 9j. Suspended rep.three signs in → 403 BANNED_USER (no cookie set; admin's stays)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 9k. Unsuspend rep.three → 200 { suspended: false }
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/unsuspend
+
+### 9l. Unsuspend again → 409 USER_NOT_SUSPENDED
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/unsuspend
+
+### 9m. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}

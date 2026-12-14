@@ -1,5 +1,11 @@
 import { ConfigService } from '@nestjs/config';
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { auth } from 'src/auth/better-auth';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './entities/user.entity';
 import { Repository } from 'typeorm';
@@ -45,5 +51,61 @@ export class UsersService {
       onboardingStatus: OnboardingStatus.COMPLETED,
       nextStep: null, // onboarding finished: the frontend goes to the app
     };
+  }
+
+  // Suspend = Better Auth "ban". banUser sets banned = true AND deletes all the
+  // user's sessions (kicked out now), and its sign-in hook blocks new sessions (403).
+  // `headers` = the ADMIN's request headers: banUser checks "who is calling me,
+  // and are they allowed to ban?" from the session cookie in them.
+  async suspend(targetId: string, adminId: string, headers: Headers) {
+    const user = await this.userRepo.findOneBy({ id: targetId });
+
+    // Our own checks first: Better Auth's errors aren't Nest HttpExceptions,
+    // so our filter would turn them into a 500.
+    if (!user) {
+      throw new NotFoundException({
+        message: 'User not found',
+        code: 'USER_NOT_FOUND',
+      });
+    }
+    // Also covers "last admin": the caller is an active admin and can't suspend
+    // themselves, so at least one active admin always remains.
+    if (user.id === adminId) {
+      throw new BadRequestException({
+        message: 'You cannot suspend yourself',
+        code: 'CANNOT_SUSPEND_SELF',
+      });
+    }
+    if (user.banned) {
+      throw new ConflictException({
+        message: 'User is already suspended',
+        code: 'USER_ALREADY_SUSPENDED',
+      });
+    }
+
+    await auth.api.banUser({ headers, body: { userId: targetId } });
+    return { id: user.id, email: user.email, suspended: true };
+  }
+
+  // Unsuspend = Better Auth "unban": banned = false. The user signs in again
+  // (their old sessions were deleted at suspend time).
+  async unsuspend(targetId: string, headers: Headers) {
+    const user = await this.userRepo.findOneBy({ id: targetId });
+
+    if (!user) {
+      throw new NotFoundException({
+        message: 'User not found',
+        code: 'USER_NOT_FOUND',
+      });
+    }
+    if (!user.banned) {
+      throw new ConflictException({
+        message: 'User is not suspended',
+        code: 'USER_NOT_SUSPENDED',
+      });
+    }
+
+    await auth.api.unbanUser({ headers, body: { userId: targetId } });
+    return { id: user.id, email: user.email, suspended: false };
   }
 }
