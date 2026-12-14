@@ -6,8 +6,6 @@ import { ConfigModule } from '@nestjs/config';
 import { AuthModule } from './auth/auth.module';
 import { SerializeInterceptor } from './interceptor/serializeInterceptor';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { CurrentUserInterceptor } from './interceptor/current-user.interceptor';
-import { BooksModule } from './books/books.module';
 import { ProductsModule } from './products/products.module';
 import { ProductTypesModule } from './product-types/product-types.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -18,7 +16,10 @@ import { throttlerConfig } from './config/throttler.config';
 import { dataSourceConfig } from './database/data-source';
 import { envSchema } from './config/env.schema';
 import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
+import { OriginGuard } from './common/guards/origin.guard';
 import { HealthModule } from './health/health.module';
+import { InvitationsModule } from './invitations/invitations.module';
+import { OnboardingModule } from './onboarding/onboarding.module';
 
 @Module({
   imports: [
@@ -30,12 +31,13 @@ import { HealthModule } from './health/health.module';
     UsersModule,
     AuthModule,
     TypeOrmModule.forRoot(dataSourceConfig),
-    BooksModule,
     ProductsModule,
     ProductTypesModule,
     CategoriesModule,
     InventoryModule,
     HealthModule,
+    InvitationsModule,
+    OnboardingModule,
   ],
   controllers: [AppController],
   providers: [
@@ -44,11 +46,12 @@ import { HealthModule } from './health/health.module';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    // CSRF: writes from a browser page not in CORS_ORIGINS → 403 (runs before SessionGuard)
+    { provide: APP_GUARD, useClass: OriginGuard },
     {
       provide: APP_INTERCEPTOR,
       useClass: SerializeInterceptor,
     },
-    { provide: APP_INTERCEPTOR, useClass: CurrentUserInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionFilter },
   ],
 })

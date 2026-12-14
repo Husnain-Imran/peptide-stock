@@ -1,0 +1,381 @@
+@baseUrl = http://localhost:9999
+
+### 1. Sign in as the seeded admin (password read from .env, never committed)
+# @name signIn
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 2. Who am I? (GET /me) → 200 (cookie from step 1 is sent automatically)
+GET {{baseUrl}}/me
+
+### 3. Admin-only route → 201
+POST {{baseUrl}}/categories
+Content-Type: application/json
+
+{ "name": "Auth check category" }
+
+### 3a. Create an invite → 201 + inviteLink (RETURN_INVITE_LINK=true)
+# Email is trimmed + lowercased by the DTO → rep.one@example.com. No tokenHash in the response.
+# Writes a row; running it again gives 409 (pending invite exists).
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{
+  "email": "  Rep.yolo@Example.com ",
+  "role": "sales_rep",
+  "firstName": "Rep",
+  "lastName": "One",
+  "phone": "+92 300 1234567"
+}
+
+### 3b. Same email again (different spelling) → 409 (pending invite exists)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.one@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "One" }
+
+### 3c. Email of an existing user → 409 (already a user)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "{{$dotenv SEED_ADMIN_EMAIL}}", "role": "admin", "firstName": "A", "lastName": "B" }
+
+### 3d. Bad body → 400 (invalid email, unknown role, empty name)
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "not-an-email", "role": "boss", "firstName": "   ", "lastName": "B" }
+
+### 3e. List all invites → 200, newest first, no tokenHash in items
+GET {{baseUrl}}/invitations
+
+### 3f. Filter by role → only sales_rep invites
+GET {{baseUrl}}/invitations?role=sales_rep
+
+### 3g. Filter by role with no matches → 200, items: [], total: 0
+GET {{baseUrl}}/invitations?role=admin
+
+### 3h. Role + status + search combined → only rep.two
+GET {{baseUrl}}/invitations?role=sales_rep&status=pending&search=two
+
+### 3i. Pagination → 1 item per page, totalPage = total
+GET {{baseUrl}}/invitations?limit=1&page=2
+
+### 3j. Bad filters → 400 (unknown role, unknown status, limit over 10)
+GET {{baseUrl}}/invitations?role=boss&status=done&limit=50
+
+### 3k. Find rep.one's invite (saves the response as "list" for 3l/3m)
+# @name list
+GET {{baseUrl}}/invitations?search=rep.one
+
+### 3l. Revoke rep.one → 200, status "revoked" (DB write: only works once)
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/revoke
+
+### 3m. Revoke the same invite again → 409 "Invitation is already revoked"
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/revoke
+
+### 3n. Valid UUID that doesn't exist → 404
+POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/revoke
+
+### 3o. Not a UUID → 400 (ParseUUIDPipe, service never runs)
+POST {{baseUrl}}/invitations/hello/revoke
+
+### 3p. Find rep.two's pending invite (saves it as "pending2")
+# @name pending2
+GET {{baseUrl}}/invitations?search=rep.three&status=pending
+
+### 3q. Resend rep.two → 201, new id, new inviteLink (DB write: old one becomes revoked)
+POST {{baseUrl}}/invitations/{{pending2.response.body.items[0].id}}/resend
+
+### 3r. Resend the OLD id again → 409 "already revoked; create a new invite instead"
+POST {{baseUrl}}/invitations/{{pending2.response.body.items[0].id}}/resend
+
+### 3s. Resend rep.one (revoked in 3l) → 409 (run 3k first so "list" is saved)
+POST {{baseUrl}}/invitations/{{list.response.body.items[0].id}}/resend
+
+### 3t. Unknown UUID → 404
+POST {{baseUrl}}/invitations/00000000-0000-4000-8000-000000000000/resend
+
+### 3u. History: rep.two now has 2 rows (1 revoked, 1 pending)
+GET {{baseUrl}}/invitations?search=rep.two
+
+### 3v. Create an invite for the accept tests (5a) → 201
+# Copy the part after ?token= from inviteLink into @inviteToken below.
+# Writes a row; running it again gives 409 (pending invite exists).
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.three@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Three" }
+
+###
+# Paste the token from 3v here (43 characters):
+@inviteToken =GOIfwz5273hOrhezG9b7TPCDARutuvrZF3jSSELvGIA
+
+### 3w. Check the link (PUBLIC, no cookie needed) → 200 Rep Three
+GET {{baseUrl}}/invitations/check?token={{inviteToken}}
+
+### 3x. Garbage token → 400 "token is not valid"
+GET {{baseUrl}}/invitations/check?token=abc
+
+### 3y. Valid shape but not ours → 404 INVITE_NOT_FOUND
+GET {{baseUrl}}/invitations/check?token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+### 4. Sign out → 200, deletes the session row (Origin required: CSRF check)
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}
+
+### 5. After sign-out → 401
+GET {{baseUrl}}/me
+
+# ─── 6. Accept flow (PUBLIC) ────────────────────────────────────────────────
+# Runs after sign-out: 6b sets rep.three's cookie, which replaces the admin's.
+# Needs @inviteToken (from 3v) pasted above.
+
+### 6a. Accept with a short password → 400 (our DTO; Better Auth wouldn't catch it)
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "short" }
+
+### 6b. Accept rep.three → 201 { signedIn: true, nextStep: "basic_info" } + Set-Cookie
+# Creates a real user. Only works once per invite.
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "RepThree-pass-1" }
+
+### 6c. Who am I now? → rep.three (cookie from 6b)
+GET {{baseUrl}}/me
+
+### 6d. Accept the same link again → 409 INVITE_ALREADY_ACCEPTED
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{inviteToken}}", "password": "RepThree-pass-1" }
+
+### 6e. rep.three tries an admin route → 403 (RolesGuard)
+GET {{baseUrl}}/invitations
+
+
+# ─── 7. Onboarding step 2: basic info (signed in as the invited user) ───
+
+### 7a. Sign in as rep.three (password set in 6b)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 7b. Bad body → 400 (empty first name)
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "   ", "lastName": "Three" }
+
+### 7c. Basic info → 200, onboardingStatus "completed", nextStep null
+# "role" and "email" are stripped by whitelist: rep.three stays a sales_rep.
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Rep", "lastName": "Three", "phone": "+92 300 7654321", "role": "admin", "email": "hacker@x.com" }
+
+### 7d. Same again → 409 "Basic info is already completed"
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Rep", "lastName": "Three" }
+
+### 7e. Who am I now? → onboardingStatus "completed", role still sales_rep
+GET {{baseUrl}}/me
+
+
+# ─── 8. Onboarding lock (rep.yolo accepted an invite but is still at basic_info) ───
+# Keep rep.yolo at basic_info so these checks keep working.
+
+### 8a. Sign in as rep.yolo → 200 (cookie saved)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.yolo@example.com", "password": "RepThree-pass-1" }
+
+### 8b. GET /me → 200, nextStep "basic_info" (route has @AllowIncompleteOnboarding)
+GET {{baseUrl}}/me
+
+### 8c. Any other signed-in route → 403 ONBOARDING_INCOMPLETE (SessionGuard lock)
+GET {{baseUrl}}/invitations
+
+### 8d. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}
+
+
+# ─── 9. Suspend / unsuspend (admin) ───
+# REST Client keeps ONE cookie per host, so each sign-in replaces the previous one.
+# (rep.three's OLD cookie → 401 after suspend was checked with curl: sessions are deleted.)
+
+### 9a. Sign in as rep.three → 200
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 9b. Save rep.three's id (as "rep3")
+# @name rep3
+GET {{baseUrl}}/me
+
+### 9c. rep.three tries to suspend → 403 (RolesGuard: not an admin)
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9d. Sign in as admin → 200 (replaces rep.three's cookie)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 9e. Save the admin's id (as "adminMe")
+# @name adminMe
+GET {{baseUrl}}/me
+
+### 9f. Suspend rep.three → 200 { suspended: true } (all their sessions deleted)
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9g. Suspend again → 409 USER_ALREADY_SUSPENDED
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/suspend
+
+### 9h. Suspend myself → 400 CANNOT_SUSPEND_SELF (also keeps at least one admin)
+POST {{baseUrl}}/users/{{adminMe.response.body.id}}/suspend
+
+### 9i. Unknown user → 404 USER_NOT_FOUND
+POST {{baseUrl}}/users/nope123/suspend
+
+### 9j. Suspended rep.three signs in → 403 BANNED_USER (no cookie set; admin's stays)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.three@example.com", "password": "RepThree-pass-1" }
+
+### 9k. Unsuspend rep.three → 200 { suspended: false }
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/unsuspend
+
+### 9l. Unsuspend again → 409 USER_NOT_SUSPENDED
+POST {{baseUrl}}/users/{{rep3.response.body.id}}/unsuspend
+
+### 9m. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}
+
+
+# ─── 10. Inviter suspended → their invites stop working (410) ───
+# Needs a 2nd admin (you can't suspend yourself). Writes rows: run once.
+# Already done once: admin.two (password AdminTwo-pass-1) + a pending invite for rep.four.
+# Paste tokens below by hand. Never commit a token of an invite that is still pending.
+
+### 10a. Sign in as the main admin
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 10b. Invite admin.two (role admin) → 201. Paste the token into @admin2Token
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "admin.two@example.com", "role": "admin", "firstName": "Admin", "lastName": "Two" }
+
+###
+@admin2Token = PASTE_TOKEN_HERE
+
+### 10c. admin.two accepts → 201, signed in as admin.two, nextStep "basic_info"
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{admin2Token}}", "password": "AdminTwo-pass-1" }
+
+### 10d. Invited admin still onboarding tries to invite → 403 ONBOARDING_INCOMPLETE
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.four@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Four" }
+
+### 10e. admin.two finishes basic info → 200
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Admin", "lastName": "Two" }
+
+### 10f. Save admin.two's id (as "admin2")
+# @name admin2
+GET {{baseUrl}}/me
+
+### 10g. admin.two invites rep.four → 201. Paste the token into @rep4Token
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.four@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Four" }
+
+###
+@rep4Token = PASTE_TOKEN_HERE
+
+### 10h. Check rep.four's link → 200
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10i. Sign in as the main admin again (replaces admin.two's cookie)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 10j. Suspend admin.two → 200
+POST {{baseUrl}}/users/{{admin2.response.body.id}}/suspend
+
+### 10k. rep.four's link now → 410 INVITE_REVOKED (inviter suspended)
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10l. Accepting it → 410 INVITE_REVOKED too (same findUsableByToken)
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{rep4Token}}", "password": "RepFour-pass-1" }
+
+### 10m. Unsuspend admin.two → 200
+POST {{baseUrl}}/users/{{admin2.response.body.id}}/unsuspend
+
+### 10n. rep.four's link works again → 200 (checked at use time)
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10o. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}

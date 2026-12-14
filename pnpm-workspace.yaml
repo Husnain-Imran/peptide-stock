@@ -1,6 +1,4 @@
 allowBuilds:
   '@parcel/watcher': true
-  argon2: false
-  bcrypt: false
   msgpackr-extract: false
   unrs-resolver: true

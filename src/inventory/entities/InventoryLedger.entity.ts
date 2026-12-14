@@ -39,7 +39,10 @@ export class InventoryLedger {
     onDelete: 'SET NULL',
     nullable: true,
   })
-  @JoinColumn({ name: 'performed_by' })
+  @JoinColumn({
+    name: 'performed_by',
+    foreignKeyConstraintName: 'fk_inventory_ledger_performed_by',
+  })
   performedBy!: User | null;
 
   @Column({ name: 'product_id' }) // this must exist for the index to work

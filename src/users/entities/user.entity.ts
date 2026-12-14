@@ -1,41 +1,76 @@
-import { Exclude } from 'class-transformer';
-import { Book } from 'src/books/entity/book.entity';
 import { Product } from 'src/products/entities/product.entity';
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  OneToMany,
-  PrimaryGeneratedColumn,
-  UpdateDateColumn,
-} from 'typeorm';
+import { Column, Entity, Index, OneToMany, PrimaryColumn } from 'typeorm';
+import { Role } from '../enums/Role.enum';
+import { OnboardingStatus } from '../enums/OnboardingStatus.enum';
 
-@Entity()
+/**
+ * Read-only view of Better Auth's `user` table.
+ * Better Auth creates and updates these rows (auth.api.*).
+ * TypeORM only reads them, e.g. for product.createdBy. Never save a User with TypeORM.
+ */
+@Entity('user')
+@Index('user_email_unique', ['email'], { unique: true })
 export class User {
-  @PrimaryGeneratedColumn()
-  id!: number;
+  @PrimaryColumn({ type: 'varchar', length: 36 })
+  id!: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 255 })
   name!: string;
 
-  @Column()
+  @Column({ type: 'varchar', length: 255 })
   email!: string;
 
-  @Column()
-  @Exclude()
-  password!: string;
+  @Column({
+    type: 'varchar',
+    length: 50,
+    nullable: true,
+    default: Role.SALES_REP,
+  })
+  role!: Role | null;
 
-  @Column()
-  role!: string;
+  @Column({ type: 'boolean', nullable: true, default: false })
+  banned!: boolean | null;
 
-  @OneToMany(() => Book, (book) => book.addedBy)
-  books!: Book[];
+  @Column({ type: 'text' })
+  firstName!: string;
 
-  @CreateDateColumn()
+  @Column({ type: 'text' })
+  lastName!: string;
+
+  @Column({ type: 'text', nullable: true })
+  phone!: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  emailVerified!: boolean;
+
+  @Column({ type: 'text', nullable: true })
+  image!: string | null;
+  @Column({
+    type: 'enum',
+    enum: OnboardingStatus,
+    default: OnboardingStatus.BASIC_INFO,
+  })
+  onboardingStatus!: OnboardingStatus;
+
+  @Column({ type: 'text', nullable: true })
+  banReason!: string | null;
+  @Column({ type: 'timestamp', precision: 3, nullable: true })
+  banExpires!: Date | null;
+
+  @Column({
+    type: 'timestamp',
+    precision: 3,
+    default: () => 'CURRENT_TIMESTAMP(3)',
+  })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @Column({
+    type: 'timestamp',
+    precision: 3,
+    default: () => 'CURRENT_TIMESTAMP(3)',
+  })
   updatedAt!: Date;
-  @OneToMany(() => Product, (Product) => Product.createdBy)
+
+  @OneToMany(() => Product, (product) => product.createdBy)
   products!: Product[];
 }

@@ -9,7 +9,6 @@ import { DataSource, Repository } from 'typeorm';
 import { Product } from 'src/products/entities/product.entity';
 import { StockChangeType, StockSource } from './enums/inventory.enum';
 import { InventoryLedger } from './entities/InventoryLedger.entity';
-import { User } from 'src/users/entities/user.entity';
 import { AdjustStockDto } from './dto/adjust-stock.dto';
 import { GetHistoryDto } from './dto/get-history-dto';
 
@@ -88,7 +87,7 @@ export class InventoryService {
     return { balance: newStock, ledger: inventory };
   }
 
-  async setStock(productId: string, dto: AdjustStockDto, user: User) {
+  async setStock(productId: string, dto: AdjustStockDto, userId: string) {
     await this.dataSource.transaction(async (manager) => {
       const product = await manager.findOne(Product, {
         where: { id: productId },
@@ -132,7 +131,7 @@ export class InventoryService {
         changeType,
         quantity: Math.abs(difference),
         source: dto.source,
-        performedBy: user,
+        performedBy: { id: userId },
         note: dto.note ?? null,
       });
     });

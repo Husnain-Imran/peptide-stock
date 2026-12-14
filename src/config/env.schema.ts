@@ -15,16 +15,6 @@ export const envSchema = z.object({
     .min(1, { message: 'PORT is required' })
     .int()
     .positive(),
-  SALT_ROUNDS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .min(12, { message: 'SALT_ROUNDS must be at least 12' })
-    .max(14, { message: 'SALT_ROUNDS must be at most 14' }),
-  JWT_SECRET: z
-    .string()
-    .min(1, { message: 'JWT_SECRET is required' })
-    .min(32, { message: 'JWT_SECRET must be at least 32 characters' }),
   CORS_ORIGINS: z
     .string()
     .min(1, { message: 'CORS_ORIGINS is required' })
@@ -48,5 +38,20 @@ export const envSchema = z.object({
           'CORS_ORIGINS must be comma-separated origins like https://app.com (no path, no trailing slash, no *)',
       },
     ),
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(1, { message: 'BETTER_AUTH_SECRET is required' })
+    .min(32, { message: 'BETTER_AUTH_SECRET must be at least 32 characters' }),
+  BETTER_AUTH_URL: z
+    .string()
+    .min(1, { message: 'BETTER_AUTH_URL is required' })
+    .url({ message: 'BETTER_AUTH_URL must be a valid URL' }),
+  // Frontend address, used to build invite links (e.g. http://localhost:5173)
+  APP_URL: z.url({
+    message: 'APP_URL must be a valid URL (the frontend address)',
+  }),
+  // Return the invite link in the API response (dev only, until email exists).
+  // stringbool, not coerce.boolean: coerce turns "false" into true.
+  RETURN_INVITE_LINK: z.stringbool().default(false),
 });
 export type Env = z.infer<typeof envSchema>;

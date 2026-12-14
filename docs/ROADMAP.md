@@ -20,7 +20,7 @@ _Last updated: 2026-12-02_
 | 0 | Cleanup: small leftovers ✅ | ~1 h | Week 1 |
 | 1 | Docker (Lessons 2 to 9) | 12 to 15 h | Weeks 1 to 2 |
 | 2 | Hardening ✅ | 3 to 4 h | Week 2 |
-| 3 | Better Auth (tests first) | plan TBD | Weeks 3 to 4 |
+| 3 | Better Auth (manual checks; automated tests are a separate task) ✅ done, in PR | | Weeks 3 to 4 |
 | 4 | AWS learning + first deploy | 40 to 70 h | Weeks 5 to 8 (first deploy ~late Dec) |
 | 5 | Sales rep foundation | 8 to 12 h | January |
 | 6 | Orders | 30 to 40 h | |
@@ -74,16 +74,13 @@ Rules: no `.env` in the image, secrets only at run time.
 
 ## Phase 3: Better Auth
 
+Detailed plan: [AUTH_PLAN.md](AUTH_PLAN.md) (branch `husnain/better-auth`).
+
 Order:
 
-1. Write the plan together (points below)
-2. **Tests first, before touching auth code:**
-   - [ ] Fix Jest: 10 of 13 suites fail with `Must use import to load ES Module: @nestjs/config` (v12 is ESM, Jest loads CommonJS). Node 24.20 did **not** fix it (checked 2026-12-01); adjust Jest config (`transformIgnorePatterns` / transform).
-   - [ ] Delete the 13 placeholder specs (only `should be defined`, 0 real tests)
-   - [ ] E2E tests for **today's** auth: sign-up, sign-in (good + bad), protected route with/without token, create product (`created_by`)
-   - [ ] One unit test for `envSchema` (pure function)
-3. Refactor to Better Auth
-4. Re-run the tests, fix what broke; update the known-bug tests to expect `401` / `409`
+1. [x] Write the plan together (points below)
+2. [x] Manual check script (`.http` / `curl`) for the auth flows, run after every step. Automated tests moved to a separate task (see below).
+3. [x] Refactor to Better Auth (all steps in AUTH_PLAN §7 done; unhappy flows tested 2026-12-14)
 
 Points to cover in the plan:
 
@@ -95,9 +92,28 @@ Points to cover in the plan:
 
 Known bugs to fix here (found during Docker lessons):
 
-- [ ] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26)
-- [ ] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`)
-- [ ] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01)
+- [x] ⚠️ `POST /users/signup` saves passwords **unhashed** and has no guard (found 2026-11-26). Fixed: route removed with the old auth
+- [x] `/auth/signup` returns `user: {}` (nested object has no `@Expose`; needs a `UserResponseDto` + `@Type`). Fixed: route removed (no sign-up; invite only)
+- [x] Failed sign-in / sign-up return `201` with `success: false`; should be `401` / `409` (found 2026-12-01). Fixed: Better Auth sign-in returns `401`
+
+## Separate task: Test setup
+
+Moved out of Phase 3 on 2026-12-03 so auth isn't blocked.
+
+Findings (2026-12-03):
+
+- The v12 `@nestjs/*` packages (`config`, `jwt`, `typeorm`) are **ESM-only**; Jest runs CommonJS → 10 of 13 suites fail with `Must use import to load ES Module`.
+- `transformIgnorePatterns` (pnpm-aware: `/node_modules/(?!(\\.pnpm/)?@nestjs)`) + ts-jest `allowJs` fixes `config` and `jwt`.
+- `@nestjs/typeorm` still fails: `dist/common/typeorm-compat.js` uses `import.meta.url`, which ts-jest can't turn into CommonJS.
+- **Recommended fix: switch to Vitest** (native ESM; `unplugin-swc` + `@swc/core` for decorator metadata). Better Auth is ESM-only too, so this avoids the same problem again.
+
+Tasks:
+
+- [ ] Set up Vitest (`vitest.config.ts`, test scripts), remove Jest config
+- [ ] Delete the 13 placeholder specs (only `should be defined`, 0 real tests)
+- [ ] E2E tests for auth: turn the manual check script from Phase 3 into tests
+- [ ] One unit test for `envSchema` (pure function)
+- [ ] Port the existing throttler e2e tests
 
 ## Phase 4: AWS
 
@@ -108,6 +124,12 @@ Notes from Phase 2:
 - [ ] Make `trust proxy` configurable (`TRUST_PROXY` env: `0` local, `1` behind ALB). `1` is only safe when the app is reachable **only** via the ALB (security group).
 - [ ] Hide DB `message` / `code` (internal IP:port) in the public `/health` response
 - [ ] Decide the ALB health check path: liveness (no DB) vs readiness (DB ping), to avoid restart loops when the DB is down
+
+Notes from Phase 3 (Better Auth rate limiting, `src/auth/better-auth.ts`):
+
+- [ ] Rate-limit **storage**: the default `memory` store is per process, so with 2+ ECS tasks each counts separately (attacker gets N× attempts) and a restart resets counts. Use `rateLimit.storage: 'database'` (needs a `rateLimit` table migration) or Redis (`secondary-storage`).
+- [ ] Rate-limit **client IP**: Better Auth reads the IP from `x-forwarded-for`. Set `advanced.ipAddress.trustedProxies` for the ALB so the real client IP is used and client-sent fake headers are ignored. Without a trusted IP it falls back to **one shared counter per path** (log: "falling back to a single shared per-path bucket"), so one attacker could lock everyone out of sign-in.
+- [ ] Same for the **Nest throttler** (`@nestjs/throttler`, used for the stricter `POST /invitations/accept` limit and the global 100/min): its default store is also in-memory per process. With 2+ ECS tasks use a shared store (e.g. Redis storage for the throttler).
 
 ## Phases 5 to 8
 
