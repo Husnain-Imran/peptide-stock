@@ -125,6 +125,14 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 - Suspending the inviter also invalidates their pending invites (checked at accept time).
 - The last active admin cannot be suspended or demoted.
 
+## 5b. Cookies, CORS and CSRF (decided in lesson 7)
+
+- Session cookie (Better Auth): `HttpOnly`, `SameSite=Lax`, 7 days. `Secure` is added automatically when `BETTER_AUTH_URL` is `https://` (must stay off on `http://localhost`).
+- CORS: exact origins from `CORS_ORIGINS` (never `*`) + `credentials: true`. The frontend must call with `credentials: 'include'` (axios: `withCredentials: true`).
+- CSRF: no extra token. `SameSite=Lax` stops the browser sending the cookie on cross-site POST/PATCH/DELETE; Better Auth checks `Origin` on its own routes.
+- Rule: `GET` routes never change data (`Lax` still sends the cookie on top-level `GET` links).
+- If the frontend moves to a different **site** (not just another subdomain, e.g. `*.vercel.app` + `api.peptidestock.com`), revisit: that needs `SameSite=None; Secure` and a real CSRF check.
+
 ## 6. Unhappy flows (each one needs a test)
 
 | Case | Expected |
