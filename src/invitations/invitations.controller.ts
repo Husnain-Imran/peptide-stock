@@ -11,6 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { SessionGuard } from 'src/auth/guard/session.guard';
 import type { AuthUser } from 'src/auth/types/auth.types';
@@ -52,6 +53,8 @@ export class InvitationsController {
 
   // PUBLIC: set a password → account created → signed in (201).
   // Forwards Better Auth's Set-Cookie so the browser gets the session cookie.
+  // Stricter limit: public + each call hashes a password (slow on purpose) → 5/min per IP.
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('accept')
   async accept(
     @Body() dto: AcceptInvitationDto,
