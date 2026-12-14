@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import {
   ConflictException,
   GoneException,
@@ -7,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  EntityManager,
   FindOptionsWhere,
   ILike,
   IsNull,
@@ -27,6 +29,10 @@ import { getInvitationStatus } from './helpers/invitation-status.helper';
 import { InvitationStatus } from './enums/InvitationStatus.enum';
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000; // 72 hours
+
+// A real accept goes from "claim" to "account linked" in about a second. A claim
+// still without an account after this long was interrupted (crash, failed undo).
+const STUCK_CLAIM_MS = 5 * 60 * 1000; // 5 minutes
 
 @Injectable()
 export class InvitationsService {
@@ -60,36 +66,47 @@ export class InvitationsService {
       throw new ConflictException('A user with this email already exists');
     }
 
-    // 2. Only one pending invite per email (use resend instead)
-    const pending = await this.invitationRepo.findOne({
-      where: {
-        email: dto.email,
-        acceptedAt: IsNull(),
-        revokedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
+    // 2-4 run under a per-email lock: two admins inviting the same email at the
+    // same moment wait in line, so the second one sees the first one's invite.
+    await this.releaseStuckClaims({ email: dto.email });
+    const { invitation, token } = await this.withEmailLock(
+      dto.email,
+      async (manager) => {
+        const repo = manager.getRepository(Invitation);
+
+        // 2. Only one pending invite per email (use resend instead)
+        const pending = await repo.findOne({
+          where: {
+            email: dto.email,
+            acceptedAt: IsNull(),
+            revokedAt: IsNull(),
+            expiresAt: MoreThan(new Date()),
+          },
+        });
+        if (pending) {
+          throw new ConflictException(
+            'A pending invite already exists for this email; resend it instead',
+          );
+        }
+
+        // 3. Token for the link, hash for the DB
+        const { token, tokenHash } = generateInviteToken();
+
+        // 4. Save (only the hash is stored; the plain token never touches the DB)
+        const invitation = await repo.save(
+          repo.create({
+            email: dto.email,
+            role: dto.role,
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            phone: dto.phone ?? null,
+            invitedById: inviterId,
+            tokenHash,
+            expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+          }),
+        );
+        return { invitation, token };
       },
-    });
-    if (pending) {
-      throw new ConflictException(
-        'A pending invite already exists for this email; resend it instead',
-      );
-    }
-
-    // 3. Token for the link, hash for the DB
-    const { token, tokenHash } = generateInviteToken();
-
-    // 4. Save (only the hash is stored; the plain token never touches the DB)
-    const invitation = await this.invitationRepo.save(
-      this.invitationRepo.create({
-        email: dto.email,
-        role: dto.role,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        phone: dto.phone ?? null,
-        invitedById: inviterId,
-        tokenHash,
-        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-      }),
     );
 
     // 5. Response: never tokenHash; the link only in dev
@@ -104,6 +121,9 @@ export class InvitationsService {
   // Admin list: paginated, optional filters by role, status and search text.
   async findAll(query: ListInvitationsDto) {
     const { page, limit, role, status, search } = query;
+
+    // Stuck claims show as pending again (not "accepted" with no account)
+    await this.releaseStuckClaims();
 
     // Empty filter = "all invites". We add to it step by step (AND).
     const filters: FindOptionsWhere<Invitation> = {};
@@ -150,6 +170,7 @@ export class InvitationsService {
   }
 
   async revoke(id: string) {
+    await this.releaseStuckClaims({ id });
     const result = await this.invitationRepo.update(
       {
         id,
@@ -178,7 +199,16 @@ export class InvitationsService {
   // Admin re-sends a pending or expired invite: close the old one, create a fresh one.
   // Both writes in ONE transaction: all or nothing.
   async resend(id: string, inviterId: string) {
-    const { invitation, token } = await this.invitationRepo.manager.transaction(
+    // The lock is per email, so read the email first (404 if the invite is unknown)
+    const target = await this.invitationRepo.findOne({ where: { id } });
+    if (!target) {
+      throw new NotFoundException('Invitation not found');
+    }
+    await this.releaseStuckClaims({ id });
+
+    // Same per-email lock as create(); it also runs everything in one transaction
+    const { invitation, token } = await this.withEmailLock(
+      target.email,
       async (manager) => {
         const repo = manager.getRepository(Invitation); // must use THIS repo inside
 
@@ -361,6 +391,7 @@ export class InvitationsService {
   // Finds the invite behind a link, or throws the right error if it can't be used.
   // Used by check() and accept().
   private async findUsableByToken(token: string): Promise<Invitation> {
+    await this.releaseStuckClaims({ tokenHash: hashInviteToken(token) });
     const invitation = await this.invitationRepo.findOne({
       where: { tokenHash: hashInviteToken(token) }, // same hash as when we created it
       relations: { invitedBy: true }, // also load the inviter's user row (for the suspend check)
@@ -404,6 +435,79 @@ export class InvitationsService {
     }
 
     return invitation; // pending ✅
+  }
+
+  // Self-heal for interrupted accepts (PR review): a claim older than
+  // STUCK_CLAIM_MS with no account linked, and no user with that email, was cut
+  // off between "claim" and "create account" (server crash, failed undo).
+  // Clearing acceptedAt makes the invite usable again; every status rule stays as is.
+  // Runs before any read of an invite's status. `scope` limits it to one invite/email.
+  private async releaseStuckClaims(
+    scope: { id?: string; email?: string; tokenHash?: string } = {},
+  ): Promise<void> {
+    const qb = this.invitationRepo
+      .createQueryBuilder()
+      .update(Invitation)
+      .set({ acceptedAt: null })
+      .where('invitation.accepted_at IS NOT NULL')
+      .andWhere('invitation.accepted_user_id IS NULL')
+      .andWhere('invitation.accepted_at <= :cutoff', {
+        cutoff: new Date(Date.now() - STUCK_CLAIM_MS),
+      })
+      // If the account WAS created (only the link step failed), leave it accepted
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM `user` u WHERE u.email = invitation.email)',
+      );
+    if (scope.id) qb.andWhere('invitation.id = :id', { id: scope.id });
+    if (scope.email)
+      qb.andWhere('invitation.email = :email', { email: scope.email });
+    if (scope.tokenHash)
+      qb.andWhere('invitation.token_hash = :tokenHash', {
+        tokenHash: scope.tokenHash,
+      });
+    await qb.execute();
+  }
+
+  // Runs `work` in a transaction while holding a MySQL named lock for this email,
+  // so create/resend for the SAME email can't run at the same time (PR review:
+  // two admins clicking at once could both pass the "pending invite?" check).
+  // GET_LOCK belongs to one DB connection and is NOT released by COMMIT, so we use
+  // our own QueryRunner (one connection), take the lock BEFORE the transaction
+  // starts and release it AFTER the commit, so the next caller sees our row.
+  private async withEmailLock<T>(
+    email: string,
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    // Lock names max 64 chars: hash the email
+    const lockName = `invite:${createHash('sha256').update(email).digest('hex').slice(0, 40)}`;
+    const runner = this.invitationRepo.manager.connection.createQueryRunner();
+    await runner.connect();
+    try {
+      // GET_LOCK: 1 = got it, 0 = waited 10 s without getting it
+      const rows = (await runner.query('SELECT GET_LOCK(?, 10) AS got', [
+        lockName,
+      ])) as { got: number | string | null }[];
+      if (Number(rows[0]?.got) !== 1) {
+        throw new ConflictException(
+          'Another change for this email is in progress; try again',
+        );
+      }
+      try {
+        await runner.startTransaction();
+        try {
+          const result = await work(runner.manager);
+          await runner.commitTransaction();
+          return result;
+        } catch (error) {
+          await runner.rollbackTransaction();
+          throw error;
+        }
+      } finally {
+        await runner.query('SELECT RELEASE_LOCK(?)', [lockName]);
+      }
+    } finally {
+      await runner.release();
+    }
   }
 
   // Turns a status into "which rows match" for the database.
