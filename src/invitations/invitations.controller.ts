@@ -8,11 +8,13 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
+import { fromNodeHeaders } from 'better-auth/node';
 import { SessionGuard } from 'src/auth/guard/session.guard';
 import type { AuthUser } from 'src/auth/types/auth.types';
 import { CurrentUser } from 'src/users/decorators/current-user.decorator';
@@ -58,9 +60,14 @@ export class InvitationsController {
   @Post('accept')
   async accept(
     @Body() dto: AcceptInvitationDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { body, setCookie } = await this.invitationsService.accept(dto);
+    // Pass the browser's headers on so the new session records the device (user-agent, IP).
+    const { body, setCookie } = await this.invitationsService.accept(
+      dto,
+      fromNodeHeaders(req.headers),
+    );
     if (setCookie.length > 0) {
       res.setHeader('Set-Cookie', setCookie);
     }

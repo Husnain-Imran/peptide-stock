@@ -247,7 +247,8 @@ export class InvitationsService {
 
   // PUBLIC: the invited person sets a password → account created → signed in.
   // Returns the response body + the Set-Cookie values for the controller to forward.
-  async accept(dto: AcceptInvitationDto) {
+  // requestHeaders = the browser's request headers, used ONLY for the auto sign-in (step 5).
+  async accept(dto: AcceptInvitationDto, requestHeaders: Headers) {
     const tokenHash = hashInviteToken(dto.token);
 
     // 0. Is the link usable at all? → 404 / 409 INVITE_ALREADY_ACCEPTED / 410
@@ -316,6 +317,9 @@ export class InvitationsService {
     try {
       const { headers } = await auth.api.signInEmail({
         body: { email: invitation.email, password: dto.password },
+        // Browser headers → the session row gets userAgent/IP ("which device?").
+        // Never pass them to createUser: with headers it looks for an admin session → 401.
+        headers: requestHeaders,
         returnHeaders: true,
       });
       setCookie = headers.getSetCookie();
