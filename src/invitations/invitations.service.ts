@@ -334,10 +334,11 @@ export class InvitationsService {
   }
 
   // Finds the invite behind a link, or throws the right error if it can't be used.
-  // Used by check() now and by accept() in 5a-2.
+  // Used by check() and accept().
   private async findUsableByToken(token: string): Promise<Invitation> {
     const invitation = await this.invitationRepo.findOne({
       where: { tokenHash: hashInviteToken(token) }, // same hash as when we created it
+      relations: { invitedBy: true }, // also load the inviter's user row (for the suspend check)
     });
 
     if (!invitation) {
@@ -356,6 +357,15 @@ export class InvitationsService {
       });
     }
     if (status === InvitationStatus.REVOKED) {
+      throw new GoneException({
+        message: 'This invite was cancelled',
+        code: 'INVITE_REVOKED',
+      });
+    }
+    // Inviter suspended → their unused invites stop working (same answer as revoked).
+    // Checked at use time, so nothing to update when someone is suspended.
+    // Placed after ACCEPTED: a used invite still says "already used, please sign in".
+    if (invitation.invitedBy?.banned) {
       throw new GoneException({
         message: 'This invite was cancelled',
         code: 'INVITE_REVOKED',

@@ -285,3 +285,97 @@ Content-Type: application/json
 Origin: http://localhost:5173
 
 {}
+
+
+# ─── 10. Inviter suspended → their invites stop working (410) ───
+# Needs a 2nd admin (you can't suspend yourself). Writes rows: run once.
+# Already done once: admin.two (password AdminTwo-pass-1) + a pending invite for rep.four.
+# Paste tokens below by hand. Never commit a token of an invite that is still pending.
+
+### 10a. Sign in as the main admin
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 10b. Invite admin.two (role admin) → 201. Paste the token into @admin2Token
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "admin.two@example.com", "role": "admin", "firstName": "Admin", "lastName": "Two" }
+
+###
+@admin2Token = PASTE_TOKEN_HERE
+
+### 10c. admin.two accepts → 201, signed in as admin.two, nextStep "basic_info"
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{admin2Token}}", "password": "AdminTwo-pass-1" }
+
+### 10d. Invited admin still onboarding tries to invite → 403 ONBOARDING_INCOMPLETE
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.four@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Four" }
+
+### 10e. admin.two finishes basic info → 200
+PATCH {{baseUrl}}/onboarding/basic-info
+Content-Type: application/json
+
+{ "firstName": "Admin", "lastName": "Two" }
+
+### 10f. Save admin.two's id (as "admin2")
+# @name admin2
+GET {{baseUrl}}/me
+
+### 10g. admin.two invites rep.four → 201. Paste the token into @rep4Token
+POST {{baseUrl}}/invitations
+Content-Type: application/json
+
+{ "email": "rep.four@example.com", "role": "sales_rep", "firstName": "Rep", "lastName": "Four" }
+
+###
+@rep4Token = PASTE_TOKEN_HERE
+
+### 10h. Check rep.four's link → 200
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10i. Sign in as the main admin again (replaces admin.two's cookie)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{
+  "email": "{{$dotenv SEED_ADMIN_EMAIL}}",
+  "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
+}
+
+### 10j. Suspend admin.two → 200
+POST {{baseUrl}}/users/{{admin2.response.body.id}}/suspend
+
+### 10k. rep.four's link now → 410 INVITE_REVOKED (inviter suspended)
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10l. Accepting it → 410 INVITE_REVOKED too (same findUsableByToken)
+POST {{baseUrl}}/invitations/accept
+Content-Type: application/json
+
+{ "token": "{{rep4Token}}", "password": "RepFour-pass-1" }
+
+### 10m. Unsuspend admin.two → 200
+POST {{baseUrl}}/users/{{admin2.response.body.id}}/unsuspend
+
+### 10n. rep.four's link works again → 200 (checked at use time)
+GET {{baseUrl}}/invitations/check?token={{rep4Token}}
+
+### 10o. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}
