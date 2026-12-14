@@ -58,6 +58,8 @@ Hierarchy and commission are **out of scope** (they belong to the reps module, P
 - Lookup by hash; compare in constant time.
 - Valid only if: not expired, not accepted, not revoked, and the inviter is still active.
 - **Resend** = revoke the old invite + create a new one (old link stops working).
+- **One working invite per email.** `create()` and `resend()` both refuse (`409`) when another pending invite exists for that email.
+  - Both run under a **per-email lock** (MySQL `GET_LOCK('invite:<sha256(email)>')`) taken before their transaction and released after the commit, so two admins clicking at the same moment wait in line and the second one gets `409` (PR #7 review). `GET_LOCK` is held by one DB connection and is **not** released by `COMMIT`, hence a dedicated `QueryRunner`.
 - Link delivery: returned in the API response **only when** `RETURN_INVITE_LINK=true` (never in prod). Email comes later.
 
 ### Endpoints (admin only)
@@ -99,6 +101,7 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 2. **Create** user + account through Better Auth, then save `acceptedUserId` on the invite.
 3. **Undo on failure** (compensating action): if step 2 fails, set `acceptedAt` back to `NULL` so the link still works.
 4. Unique `user.email` is the last safety net.
+5. **Stuck claims self-heal** (PR #7 review): if the server crashes between step 1 and step 2 (or the undo itself fails), the invite stays claimed with no account. Before any status read (check, accept, list, revoke, resend, create), a claim **older than 5 minutes** with **no `acceptedUserId`** and **no user with that email** gets `acceptedAt = NULL` again. A real accept takes about a second, so an older claim was interrupted. If the account was created and only the linking step failed, the invite stays accepted.
 
 - Access is **automatic** after `completed` (no admin approval).
 - The backend decides the next step; the frontend only redirects based on `nextStep`.
@@ -131,10 +134,14 @@ After sign-in the frontend calls **`GET /me`** to get `onboardingStatus` and `ne
 
 - Session cookie (Better Auth): `HttpOnly`, `SameSite=Lax`, 7 days. `Secure` is added automatically when `BETTER_AUTH_URL` is `https://` (must stay off on `http://localhost`).
 - CORS: exact origins from `CORS_ORIGINS` (never `*`) + `credentials: true`. The frontend must call with `credentials: 'include'` (axios: `withCredentials: true`).
-- CSRF: no extra token. `SameSite=Lax` stops the browser sending the cookie on cross-site POST/PATCH/DELETE; Better Auth checks `Origin` on its own routes.
+- CSRF, three layers (no CSRF token):
+  1. `SameSite=Lax`: the browser doesn't send the cookie on POST/PATCH/DELETE started by **another site**.
+  2. **`OriginGuard`** (global guard, `src/common/guards/origin.guard.ts`, PR #7 review): `SameSite` treats sibling subdomains (`blog.peptidestock.com`) as the **same site**, and a plain HTML form needs no CORS preflight, so a hacked sibling could still submit writes with the admin's cookie. For POST/PUT/PATCH/DELETE on our routes: an `Origin` not in `CORS_ORIGINS` (including `Origin: null`) → `403 ORIGIN_NOT_ALLOWED`. No `Origin` = not a browser (curl, Postman, `.http`) → allowed. GET/HEAD/OPTIONS aren't checked.
+  3. Better Auth checks `Origin` on its own `/api/auth/*` routes (`INVALID_ORIGIN`).
+  - `CORS_ORIGINS` is the single list for CORS **and** `OriginGuard`: add a new frontend there (and restart).
 - Better Auth's `/update-user` is **closed** (`disabledPaths`): it skips our DTO rules (empty/huge names, junk phone, `name` out of sync). Found in 8b (2026-12-14). Profile edits go through our routes only. `role` / `banned` / `onboardingStatus` were already refused by Better Auth (`input: false`).
 - Rule: `GET` routes never change data (`Lax` still sends the cookie on top-level `GET` links).
-- If the frontend moves to a different **site** (not just another subdomain, e.g. `*.vercel.app` + `api.peptidestock.com`), revisit: that needs `SameSite=None; Secure` and a real CSRF check.
+- If the frontend moves to a different **site** (not just another subdomain, e.g. `*.vercel.app` + `api.peptidestock.com`), revisit: that needs `SameSite=None; Secure`; `OriginGuard` then becomes the main CSRF defence (consider a CSRF token as well).
 
 ## 6. Unhappy flows (each one needs a test)
 
@@ -174,7 +181,7 @@ All cases tested end to end on 2026-12-14 (lesson 8b), plus extra probes (role i
 5. [x] Accept invite (step 1) + basic info (step 2) + onboarding lock (in `SessionGuard`).
 6. [x] Suspend + session revoke.
 7. [x] Remove old JWT auth and the sign-up routes.
-8. [x] Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check.
+8. [x] Cookies: CORS `credentials: true` with explicit origins, `httpOnly` / `secure` / `sameSite`, CSRF check (`OriginGuard`).
 
 All steps done (2026-12-14). Migrate step by step; don't delete the current auth until the new one passes the manual checks.
 
