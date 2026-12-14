@@ -1,5 +1,6 @@
-jest.mock('src/auth/guard/JwtAuthGuard', () => ({
-  JwtAuthGuard: class JwtAuthGuard {},
+// Replace the real guard (it loads Better Auth) with an empty class for this unit test.
+jest.mock('src/auth/guard/session.guard', () => ({
+  SessionGuard: class SessionGuard {},
 }));
 
 import { Test, TestingModule } from '@nestjs/testing';

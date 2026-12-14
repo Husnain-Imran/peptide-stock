@@ -40,4 +40,4 @@ async function bootstrap() {
   app.useBodyParser('urlencoded', { extended: true });
   await app.listen(port);
 }
-bootstrap();
+void bootstrap(); // `void` = "not awaiting this on purpose" (top-level start-up)

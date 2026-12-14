@@ -36,13 +36,6 @@ export class CategoriesController {
     return this.categoriesService.findAll(searchCategoryDto);
   }
 
-  // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles(Role.ADMIN)
-  // @Get(':id')
-  // findOne(@Param('id') id: string) {
-  //   return this.categoriesService.findOne(+id);
-  // }
-
   @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Patch(':id')

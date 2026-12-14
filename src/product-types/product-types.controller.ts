@@ -36,12 +36,6 @@ export class ProductTypesController {
     return this.productTypesService.findAll(searchProductDto);
   }
 
-  // @UseGuards(JwtAuthGuard, RolesGuard)
-  // @Roles(Role.ADMIN)
-  // @Get(':id')
-  // findOne(@Param('id') id: string) {
-  //   return this.productTypesService.findOne(+id);
-  // }
   @UseGuards(SessionGuard, RolesGuard)
   @Roles(Role.ADMIN)
   @Patch(':id')

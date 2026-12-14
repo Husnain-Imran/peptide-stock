@@ -36,6 +36,10 @@ export const auth = betterAuth({
   // Close the admin plugin's HTTP routes; our own controllers call auth.api.* instead.
   // Paths are written without the basePath.
   disabledPaths: [
+    // user self-service: Better Auth's own profile edit skips our DTO rules
+    // (empty/huge names, junk phone, name out of sync). Profile edits go through
+    // OUR routes (e.g. PATCH /onboarding/basic-info) instead.
+    '/update-user',
     // create / change users
     '/admin/create-user',
     '/admin/update-user',
