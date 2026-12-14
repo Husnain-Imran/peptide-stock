@@ -204,6 +204,24 @@ export class InvitationsService {
           throw new ConflictException('A user with this email already exists');
         }
 
+        // 2b. One working invite per email, the same rule as create()
+        //     (e.g. a NEW invite was created after this one expired).
+        //     Step 1 already revoked the old invite, so it doesn't count itself.
+        //     Throw = rollback: the old invite is NOT revoked.
+        const otherPending = await repo.findOne({
+          where: {
+            email: old.email,
+            acceptedAt: IsNull(),
+            revokedAt: IsNull(),
+            expiresAt: MoreThan(new Date()),
+          },
+        });
+        if (otherPending) {
+          throw new ConflictException(
+            'Another pending invite already exists for this email; resend that one instead',
+          );
+        }
+
         // 3. Fresh token, fresh 72 h, same person
         const { token, tokenHash } = generateInviteToken();
         const invitation = await repo.save(
