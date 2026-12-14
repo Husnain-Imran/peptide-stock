@@ -28,7 +28,10 @@ async function bootstrap() {
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean);
-  app.enableCors({ origin: corsOrigins });
+  app.enableCors({
+    origin: corsOrigins, // exact origins only (never '*': browsers refuse '*' + credentials)
+    credentials: true, // lets the browser send/receive the session cookie (fetch credentials: 'include')
+  });
   // 3. Better Auth handles everything under /api/auth/* (raw body, unread)
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.all('/api/auth/*splat', toNodeHandler(auth));
