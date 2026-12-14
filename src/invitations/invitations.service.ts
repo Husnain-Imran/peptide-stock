@@ -276,7 +276,10 @@ export class InvitationsService {
       throw new ConflictException('This invite can no longer be used'); // safety net
     }
 
-    const invitation = await this.invitationRepo.findOneByOrFail({ tokenHash });
+    // Reuse the invite from step 0 instead of reading it again: the claim only set
+    // acceptedAt. A second read here could fail AFTER the claim but BEFORE the undo
+    // below, leaving a used link with no account (PR review finding).
+    const invitation = preview;
 
     // 2. Create the account through Better Auth (it hashes the password)
     let userId: string;
