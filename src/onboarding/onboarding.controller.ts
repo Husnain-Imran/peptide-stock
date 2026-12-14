@@ -1,10 +1,13 @@
 import { Body, Controller, Patch, UseGuards } from '@nestjs/common';
+import { AllowIncompleteOnboarding } from 'src/auth/decorators/allow-incomplete-onboarding.decorator';
 import { SessionGuard } from 'src/auth/guard/session.guard';
 import type { AuthUser } from 'src/auth/types/auth.types';
 import { CurrentUser } from 'src/users/decorators/current-user.decorator';
 import { UsersService } from 'src/users/users.service';
 import { BasicInfoDto } from './dto/basic-info.dto';
 
+// Sticky note on the whole class: the onboarding steps must work before onboarding is done
+@AllowIncompleteOnboarding()
 @Controller('onboarding')
 export class OnboardingController {
   constructor(private readonly usersService: UsersService) {}

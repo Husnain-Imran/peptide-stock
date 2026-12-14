@@ -11,8 +11,8 @@ Origin: http://localhost:5173
   "password": "{{$dotenv SEED_ADMIN_PASSWORD}}"
 }
 
-### 2. Who am I? → 200 (cookie from step 1 is sent automatically)
-GET {{baseUrl}}/users/check
+### 2. Who am I? (GET /me) → 200 (cookie from step 1 is sent automatically)
+GET {{baseUrl}}/me
 
 ### 3. Admin-only route → 201
 POST {{baseUrl}}/categories
@@ -134,7 +134,7 @@ Origin: http://localhost:5173
 {}
 
 ### 5. After sign-out → 401
-GET {{baseUrl}}/users/check
+GET {{baseUrl}}/me
 
 # ─── 6. Accept flow (PUBLIC) ────────────────────────────────────────────────
 # Runs after sign-out: 6b sets rep.three's cookie, which replaces the admin's.
@@ -154,7 +154,7 @@ Content-Type: application/json
 { "token": "{{inviteToken}}", "password": "RepThree-pass-1" }
 
 ### 6c. Who am I now? → rep.three (cookie from 6b)
-GET {{baseUrl}}/users/check
+GET {{baseUrl}}/me
 
 ### 6d. Accept the same link again → 409 INVITE_ALREADY_ACCEPTED
 POST {{baseUrl}}/invitations/accept
@@ -195,4 +195,28 @@ Content-Type: application/json
 { "firstName": "Rep", "lastName": "Three" }
 
 ### 7e. Who am I now? → onboardingStatus "completed", role still sales_rep
-GET {{baseUrl}}/users/check
+GET {{baseUrl}}/me
+
+
+# ─── 8. Onboarding lock (rep.yolo accepted an invite but is still at basic_info) ───
+# Keep rep.yolo at basic_info so these checks keep working.
+
+### 8a. Sign in as rep.yolo → 200 (cookie saved)
+POST {{baseUrl}}/api/auth/sign-in/email
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{ "email": "rep.yolo@example.com", "password": "RepThree-pass-1" }
+
+### 8b. GET /me → 200, nextStep "basic_info" (route has @AllowIncompleteOnboarding)
+GET {{baseUrl}}/me
+
+### 8c. Any other signed-in route → 403 ONBOARDING_INCOMPLETE (SessionGuard lock)
+GET {{baseUrl}}/invitations
+
+### 8d. Sign out → 200
+POST {{baseUrl}}/api/auth/sign-out
+Content-Type: application/json
+Origin: http://localhost:5173
+
+{}

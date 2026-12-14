@@ -81,7 +81,7 @@ No `set_password` state: the user row only exists once the password is set (acce
 
 | Step | Endpoint | What happens |
 |---|---|---|
-| Check link | `GET /invitations/accept?token=` (public) | Returns email + pre-filled info, or a clear error |
+| Check link | `GET /invitations/check?token=` (public) | Returns email + pre-filled info, or a clear error. Named `check` (not `accept`) so it isn't confused with `POST /invitations/accept` |
 | 1. Set password | `POST /invitations/accept` (public) | Claims the invite atomically, creates user + account, signs the user in. User starts at `basic_info` (column default, see below). DTO needs `@MinLength(8)`: the admin plugin's `createUser` doesn't check `minPasswordLength` |
 | 2. Basic info | `PATCH /onboarding/basic-info` (signed in) | Confirm/edit `firstName`, `lastName`, `phone`. Email is read-only. State → `completed` |
 
@@ -111,10 +111,12 @@ Better Auth uses its own DB connection, so it **can't** join a TypeORM transacti
 | Onboarding not finished | `200` + session + `nextStep: 'basic_info'` |
 | Completed | `200` + session |
 
-### `OnboardingGuard`
+### Onboarding lock (inside `SessionGuard`)
 
-- Global guard after auth.
-- If onboarding isn't completed, every route **except** onboarding routes, sign-out and `GET /me` returns `403 { code: 'ONBOARDING_INCOMPLETE', nextStep }`.
+- Not a separate global guard: global guards run **before** `SessionGuard`, so they wouldn't know who the user is yet. The check lives in `SessionGuard`, right after it loads the session.
+- If onboarding isn't completed, every signed-in route returns `403 { code: 'ONBOARDING_INCOMPLETE', nextStep }` (our filter puts `code`/`nextStep` under `details`).
+- Opt-out: routes marked `@AllowIncompleteOnboarding()` (the onboarding controller and `GET /me`) skip the check. The guard reads the mark with `Reflector.getAllAndOverride` (method first, then class).
+- Sign-out is a Better Auth route (no `SessionGuard`), so it always works.
 
 ## 5. Account status
 
