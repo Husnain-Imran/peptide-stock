@@ -16,6 +16,7 @@ import { throttlerConfig } from './config/throttler.config';
 import { dataSourceConfig } from './database/data-source';
 import { envSchema } from './config/env.schema';
 import { AllExceptionFilter } from './common/filters/all-exceptions.filter';
+import { OriginGuard } from './common/guards/origin.guard';
 import { HealthModule } from './health/health.module';
 import { InvitationsModule } from './invitations/invitations.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
@@ -45,6 +46,8 @@ import { OnboardingModule } from './onboarding/onboarding.module';
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    // CSRF: writes from a browser page not in CORS_ORIGINS → 403 (runs before SessionGuard)
+    { provide: APP_GUARD, useClass: OriginGuard },
     {
       provide: APP_INTERCEPTOR,
       useClass: SerializeInterceptor,
