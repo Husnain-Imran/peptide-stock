@@ -61,7 +61,9 @@ About the videos: each step lists **search terms** (always works, pick something
 | **Migrations as a one-off ECS task** before the new version starts | same idea as the `migrate` service in `compose.yaml` | run in the container start command (risky with 2+ tasks) |
 | **Console first, then IaC** | see each piece once before automating it | Terraform / CDK in a later phase |
 
-### Rough monthly cost (1 task always on, us-east-1, Dec 2026, verify!)
+### Rough monthly cost (1 task always on, us-east-1 prices, Dec 2026, verify!)
+
+> We build in **`ap-southeast-2` (Sydney)**, which is usually ~10–20% pricier than us-east-1. Check each pricing page for Sydney.
 
 | Piece | Estimate | Note |
 |---|---|---|
@@ -75,7 +77,7 @@ About the videos: each step lists **search terms** (always works, pick something
 
 **Free Tier (accounts created after 15 July 2025):** $100 credits at sign-up + up to $100 more by doing starter activities. The free plan ends after 6 months or when credits run out; credits expire 12 months after opening the account. At ~$55/month the credits cover roughly 2–4 months. Pick the **Paid plan** if the Free plan blocks a service we need (check at sign-up), and keep the budget alert on either way.
 
-**Region:** `us-east-1` is usually cheapest. `ap-south-1` (Mumbai) is closer to Pakistan (lower latency) but slightly pricier. Pick one and keep everything in it.
+**Region: `ap-southeast-2` (Sydney).** Our account is on the Free plan in AWS's new "simplified" mode, which locks the project to one region (AWS picked Sydney). Other regions (e.g. Mumbai `ap-south-1`) need the paid plan + "advanced features" (permanent). We chose to stay on the Free plan for its safety stop. Rule: **every URL must say `ap-southeast-2`** before you create anything.
 
 ---
 
@@ -92,7 +94,7 @@ Search: `AWS regions availability zones explained`, `AWS root user MFA best prac
 - Does a budget alert **stop** spending? (No: it only notifies. You still have to delete things.)
 - Free plan vs paid plan; what happens when credits run out?
 
-**Build:** create the account → MFA on root → IAM Identity Center (or an IAM admin user) with MFA → budget alerts (e.g. $5, $20, $50) → install + configure the AWS CLI → `aws sts get-caller-identity`.
+**Build:** create the account → MFA on root → budget alerts (e.g. $5, $20, $50) → admin login via the **Team page** (settings.aws.com → Team; AWS Builder ID + MFA). IAM users can't sign in to the console in simplified mode → root only for billing/admin settings → install + configure the AWS CLI → `aws sts get-caller-identity`.
 **Done when:** you sign in daily **without** root, and a test budget email arrives.
 
 ### Step 1. IAM (free)
